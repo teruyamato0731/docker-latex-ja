@@ -19,7 +19,8 @@ RUN apt-get update \
         texlive-latex-recommended \
         texlive-luatex \
         texlive-science \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && install -d -m 1777 /tmp/texmf-cache
 
 ENV LANG=C.UTF-8 \
     HOME=/tmp \
