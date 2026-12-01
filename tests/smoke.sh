@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-image="${1:?Usage: bash tests/smoke.sh IMAGE}"
+image="${1:?Usage: bash tests/smoke.sh IMAGE [PDF_OUTPUT_DIR]}"
+pdf_output_dir="${2:-}"
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # Use a fresh temporary workspace to avoid stale auxiliary files.
 work="$(mktemp -d)"
@@ -23,3 +24,11 @@ for engine in lualatex uplatex; do
     fi
     echo "Passed: $engine"
 done
+
+# Export only PDFs from a successful run; auxiliary files stay temporary.
+if [[ -n "$pdf_output_dir" ]]; then
+    mkdir -p -- "$pdf_output_dir"
+    for engine in lualatex uplatex; do
+        cp -- "$work/$engine/build/main.pdf" "$pdf_output_dir/$engine.pdf"
+    done
+fi
