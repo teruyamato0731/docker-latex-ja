@@ -1,0 +1,29 @@
+\documentclass[lualatex,a4paper]{jlreq}
+\usepackage{luatexja-fontspec}
+\usepackage{mathtools}
+\usepackage{unicode-math}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{siunitx}
+\usepackage[backend=biber,style=numeric]{biblatex}
+\usepackage{hyperref}
+\setmainfont{Latin Modern Roman}
+\setmainjfont{Noto Serif CJK JP}
+\setsansjfont{Noto Sans CJK JP}
+\setmathfont{Latin Modern Math}
+\addbibresource{references.bib}
+\title{LuaLaTeX 日本語組版テスト}
+\author{docker-latex-ja}
+\begin{document}
+\maketitle
+\tableofcontents
+\section{数式と相互参照}
+日本語の本文と英語の混在を確認する．\textsf{ゴシック体の確認}．
+式\eqref{eq:test}と文献\cite{lamport1994}を参照する．
+\begin{equation}\label{eq:test}
+  \symbf{x}_{t+1}=A\symbf{x}_t+B\symbf{u}_t.
+\end{equation}
+速度は\qty{1.5}{\metre\per\second}である．
+\input{../shared-content.tex}
+\printbibliography
+\end{document}

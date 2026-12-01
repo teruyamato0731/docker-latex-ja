@@ -1,0 +1,58 @@
+name: Build and test image
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      IMAGE: ghcr.io/teruyamato0731/latex-ja
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build image
+        run: |
+          docker build --pull \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$IMAGE:sha-$GITHUB_SHA" .
+
+      - name: Test LuaLaTeX and upLaTeX
+        run: bash tests/smoke.sh "$IMAGE:sha-$GITHUB_SHA"
+
+      - name: Publish tested image
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+              echo 'Expected a release tag vMAJOR.MINOR.PATCH' >&2
+              exit 1
+            fi
+            version="${GITHUB_REF_NAME#v}"
+          fi
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          source="$IMAGE:sha-$GITHUB_SHA"
+          if [[ "$GITHUB_REF_TYPE" == branch ]]; then
+            docker push "$source"
+          else
+            # Publish only the image that passed the smoke tests in this run.
+            for tag in "$version" "${version%.*}" latest; do
+              docker tag "$source" "$IMAGE:$tag"
+              docker push "$IMAGE:$tag"
+            done
+          fi

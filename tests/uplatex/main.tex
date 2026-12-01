@@ -1,0 +1,25 @@
+\documentclass[uplatex,dvipdfmx,a4paper]{jlreq}
+\usepackage[ipaex]{pxchfon}
+\usepackage{mathtools}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{siunitx}
+\usepackage{hyperref}
+\usepackage{pxjahyper}
+\title{upLaTeX 日本語組版テスト}
+\author{docker-latex-ja}
+\begin{document}
+\maketitle
+\tableofcontents
+\section{数式と相互参照}
+日本語の本文と英語の混在を確認する．\textsf{ゴシック体の確認}．
+式\eqref{eq:test}と文献\cite{lamport1994}を参照する．
+\begin{equation}\label{eq:test}
+  \boldsymbol{x}_{t+1}=A\boldsymbol{x}_t+B\boldsymbol{u}_t.
+\end{equation}
+速度は\qty{1.5}{\metre\per\second}である．
+\input{../shared-content.tex}
+\bibliographystyle{unsrt}
+\bibliography{references}
+\end{document}
