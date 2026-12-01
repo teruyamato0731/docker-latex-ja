@@ -24,6 +24,7 @@ RUN apt-get update \
 
 ENV LANG=C.UTF-8 \
     HOME=/tmp \
+    TEXMFVAR=/tmp/texmf-cache \
     TEXMFCACHE=/tmp/texmf-cache
 
 WORKDIR /work
