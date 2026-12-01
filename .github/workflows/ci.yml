@@ -17,42 +17,69 @@ jobs:
     timeout-minutes: 30
     env:
       IMAGE: ghcr.io/teruyamato0731/latex-ja
+      TEST_IMAGE: latex-ja:ci
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - name: Build image
+      - name: Validate release tag
+        if: github.event_name == 'push' && github.ref_type == 'tag'
         run: |
-          docker build --pull \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --tag "$IMAGE:sha-$GITHUB_SHA" .
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo 'Expected a release tag vMAJOR.MINOR.PATCH' >&2
+            exit 1
+          fi
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: latest=auto
+          tags: |
+            type=sha,format=long,enable=${{ github.ref_type != 'tag' }}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+          labels: |
+            org.opencontainers.image.title=latex-ja
+            org.opencontainers.image.description=Japanese LaTeX build environment with LuaLaTeX, upLaTeX and latexmk
+
+      - name: Build image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          pull: true
+          load: true
+          push: false
+          tags: |
+            ${{ env.TEST_IMAGE }}
+            ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
 
       - name: Test LuaLaTeX and upLaTeX
-        run: bash tests/smoke.sh "$IMAGE:sha-$GITHUB_SHA"
+        run: bash tests/smoke.sh "$TEST_IMAGE"
+
+      - name: Log in to GHCR
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish tested image
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         env:
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAGS: ${{ steps.meta.outputs.tags }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-              echo 'Expected a release tag vMAJOR.MINOR.PATCH' >&2
-              exit 1
-            fi
-            version="${GITHUB_REF_NAME#v}"
-          fi
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          trap 'docker logout ghcr.io' EXIT
-          source="$IMAGE:sha-$GITHUB_SHA"
-          if [[ "$GITHUB_REF_TYPE" == branch ]]; then
-            docker push "$source"
-          else
-            # Publish only the image that passed the smoke tests in this run.
-            for tag in "$version" "${version%.*}" latest; do
-              docker tag "$source" "$IMAGE:$tag"
-              docker push "$IMAGE:$tag"
-            done
-          fi
+          : "${TAGS:?No publication tags generated}"
+          # Push the exact local image that passed both smoke tests.
+          while IFS= read -r tag; do
+            docker image push "$tag"
+          done <<< "$TAGS"
