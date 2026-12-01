@@ -1,5 +1,11 @@
 # docker-latex-ja
 
+[![CI](https://github.com/teruyamato0731/docker-latex-ja/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/teruyamato0731/docker-latex-ja/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/teruyamato0731/docker-latex-ja)](https://github.com/teruyamato0731/docker-latex-ja/releases)
+[![License](https://img.shields.io/github/license/teruyamato0731/docker-latex-ja)](LICENSE)
+
+[Container image on GHCR](https://github.com/users/teruyamato0731/packages/container/package/latex-ja)
+
 Ubuntu-based Docker image for Japanese LaTeX documents with LuaLaTeX,
 upLaTeX, and latexmk. Use it as a build environment without a Dev Container or
 local TeX Live installation.
@@ -68,6 +74,124 @@ compatible native TeX Live installation. See `tests/` for complete documents.
 docker run --rm ghcr.io/teruyamato0731/latex-ja:0.1.0 lualatex --version
 docker run --rm ghcr.io/teruyamato0731/latex-ja:0.1.0 uplatex --version
 ```
+
+## Integration examples
+
+Keep the document's engine, output directory, and entry point in its
+`.latexmkrc`. The same source and build configuration can be used with a
+compatible native TeX Live installation, a one-shot Docker invocation, or CI.
+A Dev Container is optional.
+
+### GitHub Actions
+
+For a document repository with `main.tex` and a `.latexmkrc` like those
+above, create `.github/workflows/pdf.yml`:
+
+```yaml
+name: Build PDF
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build PDF
+        run: |
+          docker run --rm --network none \
+            --user "$(id -u):$(id -g)" \
+            --volume "$PWD:/work" \
+            ghcr.io/teruyamato0731/latex-ja:0.1.0
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: document
+          path: build/main.pdf
+          if-no-files-found: error
+```
+
+The image is pulled from GHCR automatically if it is not present locally.
+No TeX Live setup or registry authentication is required for the public image.
+Adjust the artifact path if your document uses a different output filename.
+
+### VS Code Dev Containers (optional)
+
+The published image is a build environment, not a full development
+environment. To use it with VS Code Dev Containers, extend it in your own
+document repository with a regular user, a persistent home directory within
+the container, and development utilities.
+
+Example `.devcontainer/Dockerfile`:
+
+```dockerfile
+FROM ghcr.io/teruyamato0731/latex-ja:0.1.0
+
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl git \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --shell /bin/bash vscode
+
+ENV HOME=/home/vscode
+USER vscode
+```
+
+Example `.devcontainer/devcontainer.json`:
+
+```json
+{
+  "name": "Japanese LaTeX",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "remoteUser": "vscode",
+  "updateRemoteUserUID": true,
+  "overrideCommand": true,
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "James-Yu.latex-workshop"
+      ],
+      "settings": {
+        "latex-workshop.latex.outDir": "%DIR%/build",
+        "latex-workshop.latex.tools": [
+          {
+            "name": "latexmk-project",
+            "command": "latexmk",
+            "args": ["%DOC%"]
+          }
+        ],
+        "latex-workshop.latex.recipes": [
+          {
+            "name": "latexmk (project configuration)",
+            "tools": ["latexmk-project"]
+          }
+        ]
+      }
+    }
+  }
+}
+```
+
+Open the document repository in the container and run `latexmk` from the
+document directory or use LaTeX Workshop's recipe. The recipe intentionally
+does not force `-pdf` or `-lualatex`, so the project's `.latexmkrc` controls
+the engine. Adjust `latex-workshop.latex.outDir` to match that file.
+
+The Dev Container example is provided as a starting point; VS Code Server
+startup and extension integration are not covered by this project's CI.
+Only `linux/amd64` is currently tested. On ARM hosts, an amd64 container
+requires emulation support.
 
 ## Image tags and releases
 
