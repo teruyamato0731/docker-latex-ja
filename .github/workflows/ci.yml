@@ -44,8 +44,28 @@ jobs:
             exit 1
           fi
 
+      - name: Set up Docker Engine
+        uses: docker/setup-docker-action@v5
+        with:
+          daemon-config: |
+            {
+              "features": {
+                "containerd-snapshotter": true
+              }
+            }
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
+        with:
+          driver: docker
+
+      - name: Verify Docker storage and builder
+        run: |
+          docker version
+          docker info --format '{{json .DriverStatus}}' | tee /tmp/docker-driver-status.json
+          grep -F 'io.containerd.snapshotter.v1' /tmp/docker-driver-status.json
+          docker buildx inspect | tee /tmp/docker-builder-info.txt
+          grep -E '^Driver:[[:space:]]+docker[[:space:]]*$' /tmp/docker-builder-info.txt
 
       - name: Extract Docker metadata
         id: meta
@@ -70,7 +90,9 @@ jobs:
           pull: true
           no-cache: ${{ env.USE_BUILD_CACHE != 'true' }}
           cache-from: ${{ env.USE_BUILD_CACHE == 'true' && format('type=gha,scope={0}', env.BUILD_CACHE_SCOPE) || '' }}
-          load: true
+          # The docker driver stores tagged results locally.
+          provenance: false
+          sbom: false
           push: false
           tags: |
             ${{ env.TEST_IMAGE }}
@@ -115,7 +137,9 @@ jobs:
           # On fresh runs, reuse only the current builder's local cache.
           cache-from: ${{ env.USE_BUILD_CACHE == 'true' && format('type=gha,scope={0}', env.BUILD_CACHE_SCOPE) || '' }}
           cache-to: ${{ env.USE_BUILD_CACHE == 'true' && format('type=gha,scope={0},mode=max,ignore-error=true,timeout=2m', env.BUILD_CACHE_SCOPE) || '' }}
-          load: true
+          # The docker driver stores tagged results locally.
+          provenance: false
+          sbom: false
           push: false
           tags: |
             ${{ env.DEV_TEST_IMAGE }}
