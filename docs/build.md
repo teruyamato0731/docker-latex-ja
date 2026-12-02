@@ -4,7 +4,8 @@
 
 Use the build-only image for one-shot PDF generation or CI. All examples
 use v0.2.0; see [Releases](https://github.com/teruyamato0731/docker-latex-ja/releases)
-for availability.
+for availability. v0.2.0 is amd64-only; the upcoming v0.3.0 release is
+planned to support amd64 and arm64 with the same tag and commands.
 
 ## Docker
 

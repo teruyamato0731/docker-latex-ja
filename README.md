@@ -18,7 +18,11 @@ project `.latexmkrc` across these environments and native TeX Live.
 - Optional Dev Container with Git, sudo, latexindent and LaTeX Workshop configuration
 - CI smoke tests for both engines; [sample PDFs in workflow artifacts](https://github.com/teruyamato0731/docker-latex-ja/actions/workflows/ci.yml)
 
-Currently supports `linux/amd64`. This is not a full `texlive-full` installation.
+The main branch builds and tests `linux/amd64` and `linux/arm64` (including
+Apple Silicon via Docker). Multi-platform release images are planned for
+v0.3.0; v0.2.0 and earlier are amd64-only. Docker automatically selects the
+matching platform for multi-platform tags. This is not a full
+`texlive-full` installation.
 
 ## Quick start
 

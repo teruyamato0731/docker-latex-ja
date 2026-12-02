@@ -18,11 +18,23 @@ concurrency:
 
 permissions:
   contents: read
-  packages: write
+  packages: read
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    name: Build and test (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
     timeout-minutes: 40
     env:
       IMAGE: ghcr.io/teruyamato0731/latex-ja
@@ -30,7 +42,8 @@ jobs:
       DEV_TEST_IMAGE: latex-ja:devcontainer-ci
       # Release tags and manual runs use a fresh APT build.
       USE_BUILD_CACHE: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
-      BUILD_CACHE_SCOPE: latex-ja-linux-amd64
+      ARCH: ${{ matrix.arch }}
+      BUILD_CACHE_SCOPE: latex-ja-linux-${{ matrix.arch }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -59,8 +72,13 @@ jobs:
         with:
           driver: docker
 
-      - name: Verify Docker storage and builder
+      - name: Verify native architecture and Docker builder
         run: |
+          test "$(docker info --format '{{.OSType}}')" = linux
+          case "$ARCH:$(uname -m)" in
+            amd64:x86_64|arm64:aarch64) ;;
+            *) echo 'Unexpected runner architecture' >&2; exit 1 ;;
+          esac
           docker version
           docker info --format '{{json .DriverStatus}}' | tee /tmp/docker-driver-status.json
           grep -F 'io.containerd.snapshotter.v1' /tmp/docker-driver-status.json
@@ -86,7 +104,7 @@ jobs:
         with:
           context: .
           target: default
-          platforms: linux/amd64
+          platforms: linux/${{ matrix.arch }}
           pull: true
           no-cache: ${{ env.USE_BUILD_CACHE != 'true' }}
           cache-from: ${{ env.USE_BUILD_CACHE == 'true' && format('type=gha,scope={0}', env.BUILD_CACHE_SCOPE) || '' }}
@@ -100,12 +118,15 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
 
       - name: Test LuaLaTeX and upLaTeX
-        run: bash tests/smoke.sh "$TEST_IMAGE" "$RUNNER_TEMP/latex-ja-samples"
+        run: |
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$TEST_IMAGE")" = "linux/$ARCH"
+          bash tests/smoke.sh "$TEST_IMAGE" "$RUNNER_TEMP/latex-ja-samples"
 
       - name: Upload sample PDFs
         uses: actions/upload-artifact@v7
         with:
-          name: latex-ja-samples
+          name: latex-ja-samples-${{ matrix.arch }}
+          overwrite: true
           path: ${{ runner.temp }}/latex-ja-samples/*.pdf
           if-no-files-found: error
           retention-days: 30
@@ -130,7 +151,7 @@ jobs:
         with:
           context: .
           target: devcontainer
-          platforms: linux/amd64
+          platforms: linux/${{ matrix.arch }}
           pull: true
           # This target includes the builder stage, so one max-mode export
           # covers both variants without uploading the common layers twice.
@@ -150,12 +171,15 @@ jobs:
         run: npm install --global @devcontainers/cli@0.90.0
 
       - name: Test Dev Container
-        run: bash tests/devcontainer-smoke.sh "$DEV_TEST_IMAGE" "$RUNNER_TEMP/latex-ja-devcontainer-samples"
+        run: |
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$DEV_TEST_IMAGE")" = "linux/$ARCH"
+          bash tests/devcontainer-smoke.sh "$DEV_TEST_IMAGE" "$RUNNER_TEMP/latex-ja-devcontainer-samples"
 
       - name: Upload Dev Container sample PDFs
         uses: actions/upload-artifact@v7
         with:
-          name: latex-ja-devcontainer-samples
+          name: latex-ja-devcontainer-samples-${{ matrix.arch }}
+          overwrite: true
           path: ${{ runner.temp }}/latex-ja-devcontainer-samples/*.pdf
           if-no-files-found: error
           retention-days: 30
@@ -168,20 +192,56 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Publish tested image
+      - name: Push tested platform images
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
           DEV_TAGS: ${{ steps.dev-meta.outputs.tags }}
-        run: |
-          set -euo pipefail
-          : "${TAGS:?No publication tags generated}"
-          : "${DEV_TAGS:?No Dev Container publication tags generated}"
-          # Publish both locally built images only after all tests pass.
-          # The Dev Container CLI may derive a local UID/GID-adjusted image.
-          while IFS= read -r tag; do
-            docker image push "$tag"
-          done <<< "$TAGS"
-          while IFS= read -r tag; do
-            docker image push "$tag"
-          done <<< "$DEV_TAGS"
+        run: bash scripts/push-platform.sh
+
+      - name: Upload publication digests
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        uses: actions/upload-artifact@v7
+        with:
+          name: image-digests-${{ matrix.arch }}
+          path: ${{ runner.temp }}/image-digests/digests.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+
+  publish:
+    name: Publish multi-platform images
+    needs: build
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/teruyamato0731/latex-ja
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download publication digests
+        uses: actions/download-artifact@v8
+        with:
+          pattern: image-digests-*
+          path: ${{ runner.temp }}/image-digests
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+        with:
+          driver: docker
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish and verify image indexes
+        run: bash scripts/publish-indexes.sh "$RUNNER_TEMP/image-digests"
