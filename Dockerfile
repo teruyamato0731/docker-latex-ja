@@ -44,6 +44,7 @@ RUN apt-get update \
         openssh-client \
         sudo \
         tar \
+        texlive-extra-utils \
         unzip \
     && rm -rf /var/lib/apt/lists/* \
     && echo "ubuntu ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/ubuntu \

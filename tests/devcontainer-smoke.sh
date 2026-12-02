@@ -41,6 +41,17 @@ devcontainer exec --workspace-folder "$work" bash -euc '
     test -w "$TEXMFCACHE"
     sudo -n true
     git --version
+    latexindent --version
+    # Exercise actual formatting (not only command discovery).
+    (
+        format_dir="$(mktemp -d)"
+        trap '\''rm -rf -- "$format_dir"'\'' EXIT
+        cd "$format_dir"
+        printf "\\\\begin{document}\\nhello\\n\\\\end{document}\\n" > sample.tex
+        latexindent sample.tex > formatted.tex
+        test -s formatted.tex
+        grep -F "hello" formatted.tex >/dev/null
+    )
     for engine in lualatex uplatex; do
         (cd "$engine" && latexmk)
     done

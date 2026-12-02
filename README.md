@@ -129,7 +129,8 @@ Adjust the artifact path if your document uses a different output filename.
 
 The Dev Container image extends the same LaTeX environment with the existing
 Ubuntu `ubuntu` user, passwordless sudo, Git, SSH client, Japanese locale,
-and VS Code Server prerequisites. LuaLaTeX caches are stored in the user's
+VS Code Server prerequisites, and the `latexindent` formatter
+(`texlive-extra-utils`). LuaLaTeX caches are stored in the user's
 home directory and reused during the lifetime of the container.
 
 Starting with v0.2.0, create `.devcontainer/devcontainer.json` in your
@@ -165,7 +166,8 @@ Adjust that setting to match your document's output directory. The image
 does not force an output directory, auto-build timing, or editor theme.
 
 CI exercises the Dev Container CLI, Linux user/permission setup, and both
-LaTeX engines. VS Code Server startup, extension installation, PDF preview,
+LaTeX engines, as well as `latexindent` formatting. VS Code Server startup,
+extension installation, PDF preview,
 and SyncTeX are not tested by CI. Only `linux/amd64` is currently tested.
 On ARM hosts, an amd64 container requires emulation support.
 
@@ -202,8 +204,10 @@ manually testing the Dev Container image. Open the repository in VS Code and
 run **Dev Containers: Reopen in Container**. Unlike the published-image example,
 this configuration builds the `devcontainer` target from the checked-out
 Dockerfile, so local Dockerfile changes can be tested by rebuilding the container.
-The image metadata supplies the user and LaTeX Workshop configuration; the
-repository sets the PDF output directory to match its sample documents.
+The repository configuration explicitly supplies the user and LaTeX Workshop
+settings because Dockerfile-based Dev Container builds may replace the image's
+metadata label. It also sets the PDF output directory to match the samples.
+The published image retains its metadata for image-based configurations.
 
 Open either `tests/lualatex/main.tex` or `tests/uplatex/main.tex` and use
 LaTeX Workshop's build recipe and PDF viewer. Alternatively, run from the
