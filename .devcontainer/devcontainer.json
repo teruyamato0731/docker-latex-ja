@@ -1,0 +1,38 @@
+{
+  "name": "docker-latex-ja",
+  "build": {
+    "dockerfile": "../Dockerfile",
+    "context": "..",
+    "target": "devcontainer"
+  },
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "latex-workshop.latex.tools": [
+          {
+            "name": "latexmk-project",
+            "command": "latexmk",
+            "args": [
+              "%DOC%"
+            ]
+          }
+        ],
+        "latex-workshop.latex.recipes": [
+          {
+            "name": "latexmk (project configuration)",
+            "tools": [
+              "latexmk-project"
+            ]
+          }
+        ],
+        "latex-workshop.latex.outDir": "%DIR%/build"
+      },
+      "extensions": [
+        "James-Yu.latex-workshop"
+      ]
+    }
+  },
+  "remoteUser": "ubuntu",
+  "updateRemoteUserUID": true,
+  "overrideCommand": true
+}

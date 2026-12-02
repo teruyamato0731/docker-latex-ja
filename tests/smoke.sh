@@ -15,14 +15,7 @@ for engine in lualatex uplatex; do
         --workdir "/work/$engine" \
         "$image"
     out="$work/$engine/build"
-    test -s "$out/main.pdf"
-    test -s "$out/main.bbl"
-    test "$(head -c 5 "$out/main.pdf")" = '%PDF-'
-    if grep -Ei 'undefined (references|citations)|Citation .* undefined|Reference .* undefined|Missing character:' "$out/main.log"; then
-        echo "Unresolved references or missing glyphs: $engine" >&2
-        exit 1
-    fi
-    echo "Passed: $engine"
+    bash "$root/check-build.sh" "$out" "$engine"
 done
 
 # Export only PDFs from a successful run; auxiliary files stay temporary.
