@@ -84,6 +84,14 @@ If branch protection is configured in the future, avoid requiring a check
 from a path-filtered workflow: GitHub can leave skipped checks pending.
 Use a lightweight always-running required check if needed.
 
+### Native platform matrix
+
+Each workflow builds and tests both image variants on native GitHub-hosted
+Linux runners: `ubuntu-24.04` for amd64 and `ubuntu-24.04-arm` for arm64.
+Both use the same Dockerfile, tests and containerd image store setup.
+There is no QEMU emulation or cross-compilation in CI. The workflow checks
+the runner architecture and local image platform before testing.
+
 ### Docker Engine and image store
 
 CI uses the [Docker driver](https://docs.docker.com/build/builders/drivers/docker/)
@@ -114,7 +122,8 @@ including Docker setup, cache transfer and tests, to evaluate the benefit.
 | Manual dispatch | Disabled | No |
 
 PR and main builds import the GitHub Actions cache with the architecture
-scope `latex-ja-linux-amd64`. Only the Dev Container target exports it
+scopes `latex-ja-linux-amd64` and `latex-ja-linux-arm64`. Only the Dev
+Container target on each runner exports its cache
 (`mode=max`): this target includes the shared builder stage, so one
 export covers both variants. GitHub's normal branch cache-access rules
 apply. Export failures are non-fatal, with a two-minute export timeout.
@@ -133,13 +142,29 @@ loading, before judging the improvement.
 
 ### Test artifacts and publication
 
-Sample PDFs are saved in the `latex-ja-samples` and
-`latex-ja-devcontainer-samples` artifacts for 30 days.
+Sample PDFs are saved in the `latex-ja-samples-<arch>` and
+`latex-ja-devcontainer-samples-<arch>` artifacts for 30 days.
 
-Only main pushes and stable version tag pushes publish to GHCR, after both
-tests pass. Docker official Actions handle building, metadata and login.
-The Dev Container CLI starts the local image for testing; its temporary
-UID/GID-adjusted derivative is not published.
+Only main pushes and stable version tag pushes publish to GHCR. Each
+matrix job pushes its two original, locally tested platform images under
+run-specific staging tags (`staging-<run-id>-<attempt>-<arch>` and its
+`-devcontainer` variant) after both local smoke tests pass. It uploads
+the registry digests and metadata tag sets as a small artifact. The
+Dev Container CLI's temporary UID/GID-adjusted derivative is not published.
+
+The publish job runs only after **both** architecture jobs succeed.
+It assembles and verifies the two multi-platform indexes with
+`docker buildx imagetools create`, using immutable registry digests rather
+than rebuilding or relying on mutable staging tags. Each public tag
+must contain exactly the tested linux/amd64 and linux/arm64 manifests.
+
+Staging tags are implementation details and remain visible in the package;
+they may exist even if a different architecture fails. Do not use them
+as stable releases. Cleanup is deliberately not automated, since deleting
+a GHCR image version can also remove manifests referenced by public indexes.
+PRs and manual dispatch do not push any image. Failed-job reruns can reuse
+the successful architecture's digest artifact from the same workflow run;
+full reruns replace both artifacts.
 
 Main pushes produce `sha-<full-commit-sha>` and
 `sha-<full-commit-sha>-devcontainer`. Stable tags produce the release,
@@ -153,12 +178,20 @@ release tag, for example:
 ```sh
 git switch main
 git pull --ff-only
-git tag -a v0.2.0 -m "Release v0.2.0"
-git push origin v0.2.0
+git tag -a v0.3.0 -m "Release v0.3.0"
+git push origin v0.3.0
 ```
 
-Verify the tag workflow and both published images before creating the GitHub
-Release. Update the versioned examples in the documentation when releasing
+Verify the tag workflow and both published image indexes before creating
+the GitHub Release:
+
+```sh
+docker buildx imagetools inspect ghcr.io/teruyamato0731/latex-ja:0.3.0
+docker buildx imagetools inspect ghcr.io/teruyamato0731/latex-ja:0.3.0-devcontainer
+```
+
+Both must contain linux/amd64 and linux/arm64. Apple Silicon VS Code
+integration still requires a manual editor check. Update the versioned examples in the documentation when releasing
 a new version. Publish stable tags in increasing order and never reuse them.
 
 GHCR packages start private by default; maintainers must ensure the package

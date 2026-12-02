@@ -11,8 +11,10 @@ stored in the user's home directory for the lifetime of the container.
 
 Prerequisites: Docker, VS Code, and the
 [Dev Containers extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers)
-on the host. The image currently supports `linux/amd64`; ARM hosts need
-emulation.
+on the host. v0.2.0 supports `linux/amd64`; ARM hosts need emulation for
+that version. The upcoming v0.3.0 release is planned to support native
+`linux/arm64` as well. Docker selects the host platform automatically for
+multi-platform tags.
 
 Create `.devcontainer/devcontainer.json` in your document repository:
 
