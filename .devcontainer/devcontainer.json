@@ -1,0 +1,15 @@
+{
+  "name": "docker-latex-ja",
+  "build": {
+    "dockerfile": "../Dockerfile",
+    "context": "..",
+    "target": "devcontainer"
+  },
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "latex-workshop.latex.outDir": "%DIR%/build"
+      }
+    }
+  }
+}

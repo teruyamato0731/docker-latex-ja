@@ -195,6 +195,32 @@ visibility.
 
 ## Development
 
+### VS Code Dev Containers
+
+This repository includes `.devcontainer/devcontainer.json` for developing and
+manually testing the Dev Container image. Open the repository in VS Code and
+run **Dev Containers: Reopen in Container**. Unlike the published-image example,
+this configuration builds the `devcontainer` target from the checked-out
+Dockerfile, so local Dockerfile changes can be tested by rebuilding the container.
+The image metadata supplies the user and LaTeX Workshop configuration; the
+repository sets the PDF output directory to match its sample documents.
+
+Open either `tests/lualatex/main.tex` or `tests/uplatex/main.tex` and use
+LaTeX Workshop's build recipe and PDF viewer. Alternatively, run from the
+repository root inside the container:
+
+```sh
+(cd tests/lualatex && latexmk)
+(cd tests/uplatex && latexmk)
+```
+
+The PDFs are written to `tests/lualatex/build/main.pdf` and
+`tests/uplatex/build/main.pdf`. Use **Dev Containers: Rebuild Container** after
+changing the Dockerfile. The Docker-based CI checks below run on the host,
+not inside this development container.
+
+### Host-side checks
+
 GitHub Actions builds and tests the image on pull requests and pushes to main.
 Only main pushes and stable version-tag pushes publish images to GHCR.
 Normal users do not need to build the image locally. Maintainers may optionally
