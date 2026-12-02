@@ -84,6 +84,26 @@ If branch protection is configured in the future, avoid requiring a check
 from a path-filtered workflow: GitHub can leave skipped checks pending.
 Use a lightweight always-running required check if needed.
 
+### Docker Engine and image store
+
+CI uses the [Docker driver](https://docs.docker.com/build/builders/drivers/docker/)
+with the [containerd image store](https://docs.docker.com/engine/storage/containerd/).
+The official setup-docker Action enables the containerd snapshotter; the
+setup-buildx Action selects the Docker Engine's integrated BuildKit.
+The workflow verifies both settings before building. This also supports
+the [GitHub Actions cache backend](https://docs.docker.com/build/cache/backends/gha/).
+
+Both build targets are tagged directly in the local image store by the
+Docker driver, without an explicit Docker tar export/load. Smoke tests
+and publication use these local images as before. Provenance and SBOM
+attestations are explicitly disabled to preserve the existing publication
+format rather than introducing an attestation index as a side effect of
+changing the image store.
+
+This configuration applies only to CI; users and maintainers do not need
+to change their local Docker Engine settings. Compare total job time,
+including Docker setup, cache transfer and tests, to evaluate the benefit.
+
 ### Build cache
 
 | Trigger | Persistent BuildKit cache | Publication |
