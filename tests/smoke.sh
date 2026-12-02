@@ -13,10 +13,23 @@ for engine in lualatex uplatex; do
         --user "$(id -u):$(id -g)" \
         --mount "type=bind,source=$work,target=/work" \
         --workdir "/work/$engine" \
-        "$image"
+        "$image" 2>&1 | tee "$work/$engine-console.log"
     out="$work/$engine/build"
     bash "$root/check-build.sh" "$out" "$engine"
+    if [[ "$engine" == lualatex ]]; then
+        bash "$root/check-font-cache.sh" "$work/$engine-console.log"
+    fi
 done
+
+# Check that a numeric UID without a passwd entry can own and update its seed.
+docker run --rm --network none --user 12345:12345 "$image" sh -ec '
+    lualatex --version
+    test -w "$TEXMFCACHE/luatex-cache/generic/names"
+    index="$(find "$TEXMFCACHE/luatex-cache" -name "luaotfload-names.*" -type f -print -quit)"
+    test -n "$index"
+    test -O "$index"
+    test -w "$index"
+'
 
 # Export only PDFs from a successful run; auxiliary files stay temporary.
 if [[ -n "$pdf_output_dir" ]]; then

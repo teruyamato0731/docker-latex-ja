@@ -15,6 +15,26 @@ A single [Dockerfile](../Dockerfile) defines three stages:
 
 A plain `docker build` therefore continues to produce the build-only image.
 
+### LuaLaTeX font cache
+
+The shared builder stage runs `luaotfload-tool --update` and compiles a
+small Japanese document with the sample's common font families. The seed
+under `/usr/local/share/latex-ja/font-cache` is read-only and inherited by
+both variants. A lightweight `lualatex` launcher in `/usr/local/bin`
+copies the seed into the default writable runtime cache on first use,
+then executes `/usr/bin/lualatex` with the original arguments. It uses a
+temporary directory and publishes the complete cache tree without replacing
+an existing one. Files are owned by the invoking user, so numeric users and
+Dev Container UID/GID adjustments remain supported. Custom `TEXMFCACHE`
+paths and existing caches are not modified. Other TeX executables are not
+wrapped; additional fonts can still trigger normal cache generation.
+
+This adds a build layer and may increase image size and cold-build time.
+Measure the layer size, the initial and subsequent CI runs, and the time
+for a fresh LuaLaTeX document. No changes to document `.latexmkrc` or
+container invocation are required. The seed is a performance optimization,
+not a guarantee that all font configurations are already cached.
+
 ## Develop in VS Code
 
 Open this repository in VS Code and run **Dev Containers: Reopen in Container**.
@@ -57,7 +77,9 @@ Both scripts accept an optional second argument for the PDF output directory.
 Tests use fresh temporary workspaces and verify PDF and bibliography
 generation, references and glyphs. The build-only smoke tests run offline.
 The Dev Container test also checks user identity, UID/GID, permissions,
-locale, sudo, Git, cache generation and latexindent formatting.
+locale, sudo, Git, cache ownership and latexindent formatting. LuaLaTeX
+samples also check for unexpected font database generation across all
+compiler passes. The build-only test additionally checks a numeric UID.
 
 To test the public-image configuration in VS Code before release, build
 `latex-ja:devcontainer-local` as above. Create a separate temporary document

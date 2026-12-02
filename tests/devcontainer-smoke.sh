@@ -55,8 +55,13 @@ devcontainer exec --workspace-folder "$work" bash -euc '
     for engine in lualatex uplatex; do
         (cd "$engine" && latexmk)
     done
-    test -n "$(find "$TEXMFCACHE" -type f -print -quit)"
-' -- "$(id -u)" "$(id -g)"
+    index="$(find "$TEXMFCACHE/luatex-cache" -name "luaotfload-names.*" -type f -print -quit)"
+    test -n "$index"
+    test -O "$index"
+    test -w "$index"
+    test -w "$TEXMFCACHE/luatex-cache/generic/names"
+' -- "$(id -u)" "$(id -g)" 2>&1 | tee "$work/devcontainer-console.log"
+bash "$root/check-font-cache.sh" "$work/devcontainer-console.log"
 
 for engine in lualatex uplatex; do
     bash "$root/check-build.sh" "$work/$engine/build" "$engine"

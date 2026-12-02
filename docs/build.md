@@ -22,7 +22,10 @@ The default working directory is `/work` and the default command is
 locally. The command assumes a POSIX shell on Linux/macOS or WSL; adapt
 the mount and user options on other shells. The numeric user option prevents
 root-owned output on Linux. The build writes into the mounted project.
-Temporary LuaTeX caches are recreated for each container. Use trusted
+The development version seeds the default temporary LuaLaTeX cache from
+a pre-generated font database and common font caches at first invocation.
+The v0.2.0 examples still generate caches at runtime. Changes to runtime
+caches are discarded when the container is removed. Use trusted
 TeX sources; `--network none` disables container networking during the build.
 
 ## latexmk configuration

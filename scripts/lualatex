@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+
+# Honor custom cache paths and leave existing user caches untouched.
+case "${TEXMFCACHE:-}" in
+    /tmp/texmf-cache|/home/ubuntu/.texlive/texmf-var)
+        cache="$TEXMFCACHE"
+        if [ ! -e "$cache/luatex-cache" ] && [ -w "$cache" ]; then
+            (
+                tmp="$(mktemp -d "$cache/.latex-ja-seed.XXXXXX")"
+                trap 'rm -rf -- "$tmp"' EXIT
+                cp -R /usr/local/share/latex-ja/font-cache/luatex-cache "$tmp/"
+                chmod -R u+rwX "$tmp/luatex-cache"
+                # Never overwrite an existing cache, even on concurrent startup.
+                mv -T -n -- "$tmp/luatex-cache" "$cache/luatex-cache"
+            )
+        fi
+        ;;
+esac
+
+exec /usr/bin/lualatex "$@"

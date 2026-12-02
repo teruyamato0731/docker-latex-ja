@@ -27,6 +27,25 @@ ENV LANG=C.UTF-8 \
     TEXMFVAR=/tmp/texmf-cache \
     TEXMFCACHE=/tmp/texmf-cache
 
+# Generate a seed shared by both image variants, not a root-owned user cache.
+COPY scripts/warm-lualatex.tex /usr/local/share/latex-ja/warm-lualatex.tex
+RUN set -eu; \
+    seed=/usr/local/share/latex-ja/font-cache; \
+    mkdir -p "$seed"; \
+    export TEXMFVAR="$seed" TEXMFCACHE="$seed"; \
+    luaotfload-tool --update; \
+    work="$(mktemp -d)"; \
+    cd "$work"; \
+    /usr/bin/lualatex -interaction=nonstopmode -halt-on-error \
+        /usr/local/share/latex-ja/warm-lualatex.tex; \
+    test -s warm-lualatex.pdf; \
+    cd /; \
+    rm -rf "$work"; \
+    test -n "$(find "$seed/luatex-cache" -name 'luaotfload-names.*' -print -quit)"; \
+    chmod -R a+rX,a-w "$seed"; \
+    du -sh "$seed"
+COPY --chmod=755 scripts/lualatex /usr/local/bin/lualatex
+
 WORKDIR /work
 
 CMD ["latexmk"]

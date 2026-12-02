@@ -6,6 +6,8 @@ The Dev Container variant extends the build-only image with the existing
 Ubuntu `ubuntu` user, passwordless sudo, Git, SSH, Japanese locale, VS Code
 Server prerequisites, and the `latexindent` formatter. LuaLaTeX caches are
 stored in the user's home directory for the lifetime of the container.
+The development version initializes the default cache from the shared
+image seed on first LuaLaTeX invocation; v0.2.0 creates it at runtime.
 
 ## Getting started
 

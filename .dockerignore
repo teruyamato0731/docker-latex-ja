@@ -1,2 +1,5 @@
 **
 !Dockerfile
+!scripts/
+!scripts/warm-lualatex.tex
+!scripts/lualatex
