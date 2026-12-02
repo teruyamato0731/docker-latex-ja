@@ -2,10 +2,19 @@ name: Build and test images
 
 on:
   pull_request:
+    paths-ignore:
+      - README.md
+      - 'docs/**'
+      - LICENSE
   push:
     branches: [main]
     tags: ["v*"]
   workflow_dispatch:
+
+concurrency:
+  # Cancel superseded PR runs, but never group separate publication runs.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -19,6 +28,9 @@ jobs:
       IMAGE: ghcr.io/teruyamato0731/latex-ja
       TEST_IMAGE: latex-ja:ci
       DEV_TEST_IMAGE: latex-ja:devcontainer-ci
+      # Release tags and manual runs use a fresh APT build.
+      USE_BUILD_CACHE: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+      BUILD_CACHE_SCOPE: latex-ja-linux-amd64
     steps:
       - uses: actions/checkout@v7
         with:
@@ -56,6 +68,8 @@ jobs:
           target: default
           platforms: linux/amd64
           pull: true
+          no-cache: ${{ env.USE_BUILD_CACHE != 'true' }}
+          cache-from: ${{ env.USE_BUILD_CACHE == 'true' && format('type=gha,scope={0}', env.BUILD_CACHE_SCOPE) || '' }}
           load: true
           push: false
           tags: |
@@ -96,6 +110,11 @@ jobs:
           target: devcontainer
           platforms: linux/amd64
           pull: true
+          # This target includes the builder stage, so one max-mode export
+          # covers both variants without uploading the common layers twice.
+          # On fresh runs, reuse only the current builder's local cache.
+          cache-from: ${{ env.USE_BUILD_CACHE == 'true' && format('type=gha,scope={0}', env.BUILD_CACHE_SCOPE) || '' }}
+          cache-to: ${{ env.USE_BUILD_CACHE == 'true' && format('type=gha,scope={0},mode=max,ignore-error=true,timeout=2m', env.BUILD_CACHE_SCOPE) || '' }}
           load: true
           push: false
           tags: |

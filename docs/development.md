@@ -74,6 +74,45 @@ explicit settings and the CLI smoke test.
 
 The [workflow](../.github/workflows/ci.yml) builds and tests both variants
 on pull requests, main pushes, stable version tag pushes and manual dispatch.
+Pull requests changing only `README.md`, `docs/**` or `LICENSE` skip
+the workflow. Changes to the Dockerfile, CI, tests, repository Dev Container
+configuration, or any other files still trigger it. Main and release pushes
+always build, preserving the SHA-tag and stable-tag publication policy.
+Superseded PR runs are cancelled; main, tag and manual runs are independent.
+
+If branch protection is configured in the future, avoid requiring a check
+from a path-filtered workflow: GitHub can leave skipped checks pending.
+Use a lightweight always-running required check if needed.
+
+### Build cache
+
+| Trigger | Persistent BuildKit cache | Publication |
+| --- | --- | --- |
+| Pull request | Import and export | No |
+| Main push | Import and export | SHA tags |
+| Stable version tag | Disabled | Stable tags |
+| Manual dispatch | Disabled | No |
+
+PR and main builds import the GitHub Actions cache with the architecture
+scope `latex-ja-linux-amd64`. Only the Dev Container target exports it
+(`mode=max`): this target includes the shared builder stage, so one
+export covers both variants. GitHub's normal branch cache-access rules
+apply. Export failures are non-fatal, with a two-minute export timeout.
+
+All builds still pull the base image and run both smoke tests. Cache hits
+can reuse APT installation layers even when newer packages exist. Release
+and manual runs import no persistent cache and build the first target
+with `no-cache: true`; the second target reuses the freshly constructed
+common layers from the same Buildx builder, with no persistent cache
+import or export. This refreshes APT installation steps without building
+the shared environment twice. APT dependencies are not pinned.
+
+The first cached run may take longer to populate the cache. Compare warm
+runs with the previous timings, including cache import/export and image
+loading, before judging the improvement.
+
+### Test artifacts and publication
+
 Sample PDFs are saved in the `latex-ja-samples` and
 `latex-ja-devcontainer-samples` artifacts for 30 days.
 
