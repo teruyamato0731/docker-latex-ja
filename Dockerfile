@@ -1,4 +1,4 @@
-FROM ubuntu:26.04
+FROM ubuntu:26.04 AS builder
 
 LABEL org.opencontainers.image.title="latex-ja" \
       org.opencontainers.image.description="Japanese LaTeX build environment with LuaLaTeX, upLaTeX and latexmk" \
@@ -30,3 +30,39 @@ ENV LANG=C.UTF-8 \
 WORKDIR /work
 
 CMD ["latexmk"]
+
+FROM builder AS devcontainer
+
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        ca-certificates \
+        curl \
+        git \
+        gnupg \
+        language-pack-ja \
+        libstdc++6 \
+        openssh-client \
+        sudo \
+        tar \
+        unzip \
+    && rm -rf /var/lib/apt/lists/* \
+    && echo "ubuntu ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/ubuntu \
+    && chmod 0440 /etc/sudoers.d/ubuntu \
+    && visudo -cf /etc/sudoers.d/ubuntu \
+    && install -d -o ubuntu -g ubuntu \
+        /home/ubuntu/.texlive \
+        /home/ubuntu/.texlive/texmf-var
+
+ENV LANG=ja_JP.UTF-8 \
+    HOME=/home/ubuntu \
+    TEXMFVAR=/home/ubuntu/.texlive/texmf-var \
+    TEXMFCACHE=/home/ubuntu/.texlive/texmf-var
+
+LABEL devcontainer.metadata='[{"remoteUser":"ubuntu","updateRemoteUserUID":true,"overrideCommand":true,"customizations":{"vscode":{"extensions":["James-Yu.latex-workshop"],"settings":{"latex-workshop.latex.tools":[{"name":"latexmk-project","command":"latexmk","args":["%DOC%"]}],"latex-workshop.latex.recipes":[{"name":"latexmk (project configuration)","tools":["latexmk-project"]}]}}}}]'
+
+USER ubuntu
+WORKDIR /home/ubuntu
+CMD ["/bin/bash"]
+
+# Preserve the original build-only image as the default target.
+FROM builder AS default

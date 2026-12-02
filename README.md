@@ -6,9 +6,9 @@
 
 [Container image on GHCR](https://github.com/users/teruyamato0731/packages/container/package/latex-ja)
 
-Ubuntu-based Docker image for Japanese LaTeX documents with LuaLaTeX,
-upLaTeX, and latexmk. Use it as a build environment without a Dev Container or
-local TeX Live installation.
+Ubuntu-based Docker images for Japanese LaTeX documents with LuaLaTeX,
+upLaTeX, and latexmk. Use the build-only image for Docker and CI without
+local TeX Live, or the optional Dev Container variant for editing.
 
 ## Features
 
@@ -18,6 +18,7 @@ local TeX Live installation.
 - Noto CJK and IPAex fonts, standard mathematical and academic packages
 - `linux/amd64` initially; other architectures are not tested
 - CI smoke tests for both engines before publication
+- Optional Dev Container variant with a regular Ubuntu user and LaTeX Workshop metadata
 
 The image is not a complete `texlive-full` installation. Other TeX engines
 and optional packages may be present but are not part of the tested contract.
@@ -126,83 +127,63 @@ Adjust the artifact path if your document uses a different output filename.
 
 ### VS Code Dev Containers (optional)
 
-The published image is a build environment, not a full development
-environment. To use it with VS Code Dev Containers, extend it in your own
-document repository with a regular user, a persistent home directory within
-the container, and development utilities.
+The Dev Container image extends the same LaTeX environment with the existing
+Ubuntu `ubuntu` user, passwordless sudo, Git, SSH client, Japanese locale,
+and VS Code Server prerequisites. LuaLaTeX caches are stored in the user's
+home directory and reused during the lifetime of the container.
 
-Example `.devcontainer/Dockerfile`:
-
-```dockerfile
-FROM ghcr.io/teruyamato0731/latex-ja:0.1.0
-
-USER root
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl git \
-    && rm -rf /var/lib/apt/lists/* \
-    && useradd --create-home --shell /bin/bash vscode
-
-ENV HOME=/home/vscode
-USER vscode
-```
-
-Example `.devcontainer/devcontainer.json`:
+Starting with v0.2.0, create `.devcontainer/devcontainer.json` in your
+document repository:
 
 ```json
 {
   "name": "Japanese LaTeX",
-  "build": {
-    "dockerfile": "Dockerfile"
-  },
-  "remoteUser": "vscode",
-  "updateRemoteUserUID": true,
-  "overrideCommand": true,
-  "customizations": {
-    "vscode": {
-      "extensions": [
-        "James-Yu.latex-workshop"
-      ],
-      "settings": {
-        "latex-workshop.latex.outDir": "%DIR%/build",
-        "latex-workshop.latex.tools": [
-          {
-            "name": "latexmk-project",
-            "command": "latexmk",
-            "args": ["%DOC%"]
-          }
-        ],
-        "latex-workshop.latex.recipes": [
-          {
-            "name": "latexmk (project configuration)",
-            "tools": ["latexmk-project"]
-          }
-        ]
-      }
-    }
-  }
+  "image": "ghcr.io/teruyamato0731/latex-ja:0.2.0-devcontainer"
 }
 ```
+
+The `devcontainer` tag tracks the most recent stable Dev Container release.
+No local Dockerfile or additional user setup is needed. Install the
+[Dev Containers extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers)
+on the host and run **Dev Containers: Reopen in Container**. Image metadata
+selects the `ubuntu` user, enables Linux UID/GID adjustment, and configures
+LaTeX Workshop to be installed when VS Code attaches.
 
 Open the document repository in the container and run `latexmk` from the
 document directory or use LaTeX Workshop's recipe. The recipe intentionally
 does not force `-pdf` or `-lualatex`, so the project's `.latexmkrc` controls
-the engine. Adjust `latex-workshop.latex.outDir` to match that file.
+the engine. For the example `.latexmkrc` above, set the following in your
+project's `.vscode/settings.json` so the PDF viewer finds the output:
 
-The Dev Container example is provided as a starting point; VS Code Server
-startup and extension integration are not covered by this project's CI.
-Only `linux/amd64` is currently tested. On ARM hosts, an amd64 container
-requires emulation support.
+```json
+{
+  "latex-workshop.latex.outDir": "%DIR%/build"
+}
+```
+
+Adjust that setting to match your document's output directory. The image
+does not force an output directory, auto-build timing, or editor theme.
+
+CI exercises the Dev Container CLI, Linux user/permission setup, and both
+LaTeX engines. VS Code Server startup, extension installation, PDF preview,
+and SyncTeX are not tested by CI. Only `linux/amd64` is currently tested.
+On ARM hosts, an amd64 container requires emulation support.
 
 ## Image tags and releases
 
-- `sha-<full-commit-sha>`: successful main-branch builds.
-- `0.1.0`: a specific release (recommended for documents).
-- `0.1`: latest release in the minor series.
-- `latest`: most recently published stable release.
+| Purpose | Build-only | Dev Container (from v0.2.0) |
+| --- | --- | --- |
+| Specific release | `0.2.0` | `0.2.0-devcontainer` |
+| Minor series | `0.2` | `0.2-devcontainer` |
+| Latest stable | `latest` | `devcontainer` |
+| Main-branch build | `sha-<full-commit-sha>` | `sha-<full-commit-sha>-devcontainer` |
 
-The first release is published by pushing `v0.1.0` after CI succeeds on main.
+Publish a release by pushing a stable tag such as `v0.2.0` after CI succeeds
+on main. Both variants are built and tested before either is published.
 Publish stable tags in increasing version order, and do not reuse release tags.
-The workflow builds, tests, then publishes the same local image. APT package
+The workflow publishes the locally built images after testing. Dev Container
+CLI may create a temporary derived image to adjust UID/GID; the original
+portable image is published, not the runner-specific derivative. APT package
 versions are intentionally not pinned; rebuilds can differ even at the same
 Git commit. Pin an image digest for stricter reproducibility. This does not
 imply byte-for-byte reproducible PDFs.
@@ -222,11 +203,19 @@ run the equivalent checks:
 ```sh
 docker build --pull -t latex-ja:dev .
 bash tests/smoke.sh latex-ja:dev
+
+# Requires Node.js 20+ and the Dev Container CLI on the host.
+npm install --global @devcontainers/cli@0.90.0
+docker build --target devcontainer -t latex-ja:devcontainer-local .
+bash tests/devcontainer-smoke.sh latex-ja:devcontainer-local
 ```
 
 The smoke tests compile independent LuaLaTeX/Biber and upLaTeX/upBibTeX
 documents with Japanese text, fonts, math, PDF images, tables, cross-references,
-and citations in fresh temporary directories with networking disabled.
+and citations in fresh temporary directories. The build-only smoke tests
+run with networking disabled. Both test scripts accept an optional second
+argument for exporting PDFs. CI stores the samples as `latex-ja-samples`
+and `latex-ja-devcontainer-samples` artifacts.
 
 ## License
 
