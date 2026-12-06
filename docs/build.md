@@ -2,8 +2,8 @@
 
 [Back to README](../README.md)
 
-Use the build-only image for one-shot PDF generation or CI. All examples
-use v0.2.0; see [Releases](https://github.com/teruyamato0731/docker-latex-ja/releases)
+Use the build-only image for one-shot PDF generation or CI. Docker examples
+use v0.2.0; the Action examples require the upcoming v0.3.0 release. See [Releases](https://github.com/teruyamato0731/docker-latex-ja/releases)
 for availability.
 
 ## Docker
@@ -60,6 +60,58 @@ Both examples produce `build/main.pdf`. The image is not a full
 tested contract.
 
 ## GitHub Actions
+
+The Composite Action (available starting with v0.3.0) runs latexmk in the
+build-only image on a Linux runner with Docker and Bash. Checkout the
+document first. Engine selection, entry point and output directory remain
+in the project's `.latexmkrc`. The Action mounts the checked-out workspace
+at `/work`, runs as the runner's UID/GID, disables container networking,
+and propagates the build's exit status. It does not upload artifacts.
+
+```yaml
+- uses: actions/checkout@v7
+- uses: teruyamato0731/docker-latex-ja@v0.3.0
+  with:
+    working-directory: docs/thesis
+    args: |
+      -Werror
+      main.tex
+- uses: actions/upload-artifact@v7
+  with:
+    name: thesis
+    path: docs/thesis/build/main.pdf
+```
+
+| Input | Default | Description |
+| --- | --- | --- |
+| `image` | `ghcr.io/teruyamato0731/latex-ja:0.3.0` | Build-only image reference; accepts a tag or digest |
+| `working-directory` | `.` | Existing directory relative to the workspace (must resolve inside it) |
+| `args` | Empty | Additional latexmk arguments, one literal argument per line |
+
+Omit all inputs to run `latexmk` in the workspace root. A single argument
+can be written as `args: -Werror`. For multiple arguments use the YAML
+literal block (`|`), not a space-separated command string or folded block.
+Blank lines are ignored; spaces within each argument are preserved. Do not
+add shell quotes around filenames with spaces. No shell expansion, JSON
+parsing or arbitrary shell commands are performed by the Action. For more
+general commands, use Docker directly.
+
+The default image is pinned to the Action's release. To opt into the newest
+stable build environment, set:
+
+```yaml
+- uses: teruyamato0731/docker-latex-ja@v0.3.0
+  with:
+    image: ghcr.io/teruyamato0731/latex-ja:latest
+```
+
+Explicit `:latest` references are pulled on every invocation; other image
+references use Docker's default pull-if-missing policy (including local
+test images). Use a digest for stricter reproducibility. Only trusted
+document sources and images should be built; network isolation is not a
+complete security sandbox.
+
+### Direct Docker workflow
 
 For a document project using either configuration above, create
 `.github/workflows/pdf.yml`:

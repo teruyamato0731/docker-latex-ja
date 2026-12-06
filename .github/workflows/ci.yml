@@ -44,6 +44,11 @@ jobs:
             exit 1
           fi
 
+      - name: Check Action release image
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        run: |
+          grep -Fx "    default: ghcr.io/teruyamato0731/latex-ja:${GITHUB_REF_NAME#v}" action.yml
+
       - name: Set up Docker Engine
         uses: docker/setup-docker-action@v5
         with:
@@ -101,6 +106,34 @@ jobs:
 
       - name: Test LuaLaTeX and upLaTeX
         run: bash tests/smoke.sh "$TEST_IMAGE" "$RUNNER_TEMP/latex-ja-samples"
+
+      - name: Prepare Action smoke test
+        id: action-smoke
+        run: |
+          work="$(mktemp -d "$GITHUB_WORKSPACE/.action-smoke.XXXXXX")"
+          cp -R tests/. "$work/"
+          rm -rf -- "$work/uplatex/build"
+          printf 'directory=%s\n' "${work#"$GITHUB_WORKSPACE"/}" >> "$GITHUB_OUTPUT"
+
+      - name: Test Composite Action
+        uses: ./
+        with:
+          image: latex-ja:ci
+          working-directory: ${{ steps.action-smoke.outputs.directory }}/uplatex
+          args: |
+            -Werror
+            main.tex
+
+      - name: Verify Action PDF
+        env:
+          WORK: ${{ steps.action-smoke.outputs.directory }}
+        run: bash tests/check-build.sh "$WORK/uplatex/build" uplatex
+
+      - name: Clean Action smoke test
+        if: always() && steps.action-smoke.outputs.directory != ''
+        env:
+          WORK: ${{ steps.action-smoke.outputs.directory }}
+        run: rm -rf -- "$GITHUB_WORKSPACE/$WORK"
 
       - name: Upload sample PDFs
         uses: actions/upload-artifact@v7

@@ -70,6 +70,25 @@ as described in the [Dev Container guide](devcontainer.md#latex-workshop).
 This checks editor metadata consumption independently of the repository's
 explicit settings and the CLI smoke test.
 
+## Composite Action
+
+The repository root contains `action.yml`, which invokes
+`scripts/action.sh`. The Action intentionally runs only latexmk; its
+inputs and literal line-based argument format are documented in the
+[build guide](build.md#github-actions). It does not execute shell strings.
+
+CI exercises the local Action via `uses: ./` with the just-built
+`latex-ja:ci` image in a fresh workspace subdirectory, using the short
+upLaTeX sample. Existing direct Docker smoke tests for both engines and
+Dev Container checks remain intact.
+
+The Action default image is pinned to its release version. Update the
+default in `action.yml` and the corresponding documentation before tagging
+each release; CI checks that the release tag matches the image default.
+The Action with default inputs can be used after the release image has
+been published. During development use an existing image or a locally
+built image via the explicit `image` input.
+
 ## CI and publication
 
 The [workflow](../.github/workflows/ci.yml) builds and tests both variants
@@ -153,8 +172,8 @@ release tag, for example:
 ```sh
 git switch main
 git pull --ff-only
-git tag -a v0.2.0 -m "Release v0.2.0"
-git push origin v0.2.0
+git tag -a v0.3.0 -m "Release v0.3.0"
+git push origin v0.3.0
 ```
 
 Verify the tag workflow and both published images before creating the GitHub

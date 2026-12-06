@@ -1,0 +1,27 @@
+name: Japanese LaTeX
+description: Build Japanese LaTeX documents with latexmk in Docker
+branding:
+  icon: file-text
+  color: blue
+
+inputs:
+  image:
+    description: Build-only Docker image (tag or digest)
+    default: ghcr.io/teruyamato0731/latex-ja:0.3.0
+  working-directory:
+    description: Document directory relative to the checked-out workspace
+    default: .
+  args:
+    description: Additional latexmk arguments, one literal argument per line
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Build PDF
+      shell: bash
+      env:
+        LATEX_IMAGE: ${{ inputs.image }}
+        LATEX_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        LATEX_ARGS: ${{ inputs.args }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/action.sh"

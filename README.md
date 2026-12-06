@@ -5,7 +5,7 @@
 [![License](https://img.shields.io/github/license/teruyamato0731/docker-latex-ja)](LICENSE)
 
 Ubuntu-based Docker images for Japanese LaTeX documents. Build PDFs with
-Docker or CI, or edit documents in VS Code Dev Containers. Use the same
+Docker or a GitHub Action, or edit documents in VS Code Dev Containers. Use the same
 project `.latexmkrc` across these environments and native TeX Live.
 
 [Container images on GHCR](https://github.com/users/teruyamato0731/packages/container/package/latex-ja)
@@ -15,6 +15,7 @@ project `.latexmkrc` across these environments and native TeX Live.
 - Ubuntu 26.04 LTS and APT-managed TeX Live
 - LuaLaTeX (LuaTeX-ja) and upLaTeX (dvipdfmx)
 - latexmk, Biber, BibTeX, upBibTeX, Noto CJK and IPAex fonts
+- Composite GitHub Action for latexmk builds
 - Optional Dev Container with Git, sudo, latexindent and LaTeX Workshop configuration
 - CI smoke tests for both engines; [sample PDFs in workflow artifacts](https://github.com/teruyamato0731/docker-latex-ja/actions/workflows/ci.yml)
 
@@ -36,6 +37,24 @@ docker run --rm \
 The default command is `latexmk`. Output is written to the mounted project.
 See the [build guide](docs/build.md) for LuaLaTeX/upLaTeX configurations and
 GitHub Actions examples.
+
+### GitHub Actions
+
+Starting with v0.3.0, use the Composite Action on a Linux Docker runner:
+
+```yaml
+steps:
+  - uses: actions/checkout@v7
+  - uses: teruyamato0731/docker-latex-ja@v0.3.0
+  - uses: actions/upload-artifact@v7
+    with:
+      name: document
+      path: build/main.pdf
+```
+
+The Action uses the matching release image by default. See the
+[build guide](docs/build.md#github-actions) for inputs, including the
+optional `latest` image. The Action is available once v0.3.0 is released.
 
 ### VS Code Dev Containers
 
@@ -62,7 +81,8 @@ and run **Dev Containers: Reopen in Container**. See the
 
 The Dev Container variant starts with v0.2.0. The versioned examples above
 require that release to have been published; see [Releases](https://github.com/teruyamato0731/docker-latex-ja/releases).
-Use a specific release or image digest to avoid unexpected image updates.
+Use a specific release or image digest to avoid unexpected image updates,
+or choose `latest` / `devcontainer` to track stable releases.
 
 ## Documentation
 
