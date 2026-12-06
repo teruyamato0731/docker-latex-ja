@@ -115,7 +115,7 @@ jobs:
       - name: Test Composite Action
         uses: ./
         with:
-          image: latex-ja:ci
+          image: ${{ env.TEST_IMAGE }}
           working-directory: ${{ steps.action-smoke.outputs.directory }}/uplatex
           run: |
             uplatex --version
