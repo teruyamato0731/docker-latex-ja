@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-: "${GITHUB_WORKSPACE:?}" "${LATEX_IMAGE:?}"
+: "${GITHUB_WORKSPACE:?}" "${LATEX_IMAGE:?}" "${LATEX_RUN:?}"
 if [[ "$LATEX_IMAGE" == -* ]]; then
     echo "Invalid image reference: $LATEX_IMAGE" >&2
     exit 1
@@ -23,13 +23,6 @@ case "$workdir" in
     *) echo 'working-directory must stay inside the workspace' >&2; exit 1 ;;
 esac
 
-args=()
-while IFS= read -r arg; do
-    if [[ -n "$arg" ]]; then
-        args+=("$arg")
-    fi
-done <<< "${LATEX_ARGS:-}"
-
 # A floating latest tag should refresh even on a persistent runner.
 pull=()
 if [[ "$LATEX_IMAGE" == *:latest ]]; then
@@ -40,4 +33,4 @@ exec docker run --rm --network none "${pull[@]}" \
     --user "$(id -u):$(id -g)" \
     --volume "$workspace:/work" \
     --workdir "$container_workdir" \
-    "$LATEX_IMAGE" latexmk "${args[@]}"
+    "$LATEX_IMAGE" bash --noprofile --norc -e -o pipefail -c "$LATEX_RUN"

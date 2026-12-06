@@ -1,5 +1,5 @@
 name: Japanese LaTeX
-description: Build Japanese LaTeX documents with latexmk in Docker
+description: Run commands in a Japanese LaTeX Docker environment
 branding:
   icon: file-text
   color: blue
@@ -11,17 +11,17 @@ inputs:
   working-directory:
     description: Document directory relative to the checked-out workspace
     default: .
-  args:
-    description: Additional latexmk arguments, one literal argument per line
-    default: ''
+  run:
+    description: Bash script to run inside the container
+    default: latexmk
 
 runs:
   using: composite
   steps:
-    - name: Build PDF
+    - name: Run LaTeX commands
       shell: bash
       env:
         LATEX_IMAGE: ${{ inputs.image }}
         LATEX_WORKING_DIRECTORY: ${{ inputs.working-directory }}
-        LATEX_ARGS: ${{ inputs.args }}
+        LATEX_RUN: ${{ inputs.run }}
       run: bash "$GITHUB_ACTION_PATH/scripts/action.sh"

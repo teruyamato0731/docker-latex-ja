@@ -36,7 +36,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Validate release tag
+      - name: Validate release
         if: github.event_name == 'push' && github.ref_type == 'tag'
         run: |
           if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
@@ -44,9 +44,6 @@ jobs:
             exit 1
           fi
 
-      - name: Check Action release image
-        if: github.event_name == 'push' && github.ref_type == 'tag'
-        run: |
           grep -Fx "    default: ghcr.io/teruyamato0731/latex-ja:${GITHUB_REF_NAME#v}" action.yml
 
       - name: Set up Docker Engine
@@ -120,9 +117,9 @@ jobs:
         with:
           image: latex-ja:ci
           working-directory: ${{ steps.action-smoke.outputs.directory }}/uplatex
-          args: |
-            -Werror
-            main.tex
+          run: |
+            uplatex --version
+            latexmk -Werror main.tex
 
       - name: Verify Action PDF
         env:
