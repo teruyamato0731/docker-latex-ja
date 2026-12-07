@@ -4,7 +4,7 @@ on:
   pull_request:
     paths-ignore:
       - README.md
-      - 'docs/**'
+      - "docs/**"
       - LICENSE
   push:
     branches: [main]
@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 40
     env:
       IMAGE: ghcr.io/teruyamato0731/latex-ja
