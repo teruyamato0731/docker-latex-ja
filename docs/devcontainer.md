@@ -19,7 +19,7 @@ Create `.devcontainer/devcontainer.json` in your document repository:
 ```json
 {
   "name": "Japanese LaTeX",
-  "image": "ghcr.io/teruyamato0731/latex-ja:0.2.0-devcontainer"
+  "image": "ghcr.io/teruyamato0731/latex-ja:0.3.0-devcontainer"
 }
 ```
 
@@ -61,7 +61,7 @@ missing, explicitly include the following settings in your
 ```json
 {
   "name": "Japanese LaTeX",
-  "image": "ghcr.io/teruyamato0731/latex-ja:0.2.0-devcontainer",
+  "image": "ghcr.io/teruyamato0731/latex-ja:0.3.0-devcontainer",
   "customizations": {
     "vscode": {
       "extensions": ["James-Yu.latex-workshop"],

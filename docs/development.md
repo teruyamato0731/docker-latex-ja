@@ -70,6 +70,27 @@ as described in the [Dev Container guide](devcontainer.md#latex-workshop).
 This checks editor metadata consumption independently of the repository's
 explicit settings and the CLI smoke test.
 
+## Composite Action
+
+The repository root contains `action.yml`, which invokes
+`scripts/action.sh`. The Action runs a Bash script inside the build-only
+image (default: `latexmk`). Inputs are passed as environment variables;
+the host shell does not evaluate the script. See the
+[GitHub Action guide](action.md) for the public API.
+
+CI exercises the local Action via `uses: ./` with the just-built
+`latex-ja:ci` image in a fresh workspace subdirectory, using the short
+upLaTeX sample and a multi-command script. Existing direct Docker smoke tests for both engines and
+Dev Container checks remain intact.
+
+The Action default image is pinned to its release version. Update the
+default in `action.yml` and the corresponding documentation before tagging
+each release; the release validation step checks the tag format and that
+the release tag matches the image default.
+The Action with default inputs can be used after the release image has
+been published. During development use an existing image or a locally
+built image via the explicit `image` input.
+
 ## CI and publication
 
 The [workflow](../.github/workflows/ci.yml) builds and tests both variants
@@ -153,13 +174,13 @@ release tag, for example:
 ```sh
 git switch main
 git pull --ff-only
-git tag -a v0.2.0 -m "Release v0.2.0"
-git push origin v0.2.0
+git tag -a v0.3.0 -m "Release v0.3.0"
+git push origin v0.3.0
 ```
 
 Verify the tag workflow and both published images before creating the GitHub
-Release. Update the versioned examples in the documentation when releasing
-a new version. Publish stable tags in increasing order and never reuse them.
+Release. Update the Action default image and versioned documentation
+examples before creating a new release tag. Publish stable tags in increasing order and never reuse them.
 
 GHCR packages start private by default; maintainers must ensure the package
 is public to allow anonymous pulls. The repository's visibility is separate.

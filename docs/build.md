@@ -2,8 +2,8 @@
 
 [Back to README](../README.md)
 
-Use the build-only image for one-shot PDF generation or CI. All examples
-use v0.2.0; see [Releases](https://github.com/teruyamato0731/docker-latex-ja/releases)
+Use the build-only image for one-shot PDF generation or CI. Examples use
+v0.3.0; see [Releases](https://github.com/teruyamato0731/docker-latex-ja/releases)
 for availability.
 
 ## Docker
@@ -14,7 +14,7 @@ From the document root:
 docker run --rm --network none \
   --user "$(id -u):$(id -g)" \
   --volume "$PWD:/work" \
-  ghcr.io/teruyamato0731/latex-ja:0.2.0
+  ghcr.io/teruyamato0731/latex-ja:0.3.0
 ```
 
 The default working directory is `/work` and the default command is
@@ -59,52 +59,13 @@ Both examples produce `build/main.pdf`. The image is not a full
 `texlive-full` installation; other engines and packages are outside the
 tested contract.
 
-## GitHub Actions
-
-For a document project using either configuration above, create
-`.github/workflows/pdf.yml`:
-
-```yaml
-name: Build PDF
-
-on:
-  push:
-  pull_request:
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
-jobs:
-  build:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Build PDF
-        run: |
-          docker run --rm --network none \
-            --user "$(id -u):$(id -g)" \
-            --volume "$PWD:/work" \
-            ghcr.io/teruyamato0731/latex-ja:0.2.0
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: document
-          path: build/main.pdf
-          if-no-files-found: error
-```
-
-Adjust the artifact path if your document uses a different output filename.
-No TeX Live setup or registry authentication is needed for the public image.
+For GitHub Actions, see the [GitHub Action guide](action.md).
 
 ## Other commands
 
 ```sh
-docker run --rm ghcr.io/teruyamato0731/latex-ja:0.2.0 lualatex --version
-docker run --rm ghcr.io/teruyamato0731/latex-ja:0.2.0 uplatex --version
+docker run --rm ghcr.io/teruyamato0731/latex-ja:0.3.0 lualatex --version
+docker run --rm ghcr.io/teruyamato0731/latex-ja:0.3.0 uplatex --version
 ```
 
 Pin an image digest for stricter environment reproducibility. APT package

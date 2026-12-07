@@ -1,0 +1,27 @@
+name: Japanese LaTeX
+description: Run commands in a Japanese LaTeX Docker environment
+branding:
+  icon: file-text
+  color: blue
+
+inputs:
+  image:
+    description: Build-only Docker image (tag or digest)
+    default: ghcr.io/teruyamato0731/latex-ja:0.3.0
+  working-directory:
+    description: Document directory relative to the checked-out workspace
+    default: .
+  run:
+    description: Bash script to run inside the container
+    default: latexmk
+
+runs:
+  using: composite
+  steps:
+    - name: Run LaTeX commands
+      shell: bash
+      env:
+        LATEX_IMAGE: ${{ inputs.image }}
+        LATEX_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        LATEX_RUN: ${{ inputs.run }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/action.sh"
