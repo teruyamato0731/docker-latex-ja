@@ -33,7 +33,7 @@ jobs:
       IMAGE: ${{ inputs.image }}
       TEST_IMAGE: latex-ja:ci
       DEV_TEST_IMAGE: latex-ja:devcontainer-ci
-      USE_BUILD_CACHE: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+      USE_BUILD_CACHE: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/study/digest-publication-pr10') }}
       ARCH: ${{ matrix.arch }}
       BUILD_CACHE_SCOPE: latex-ja-linux-${{ matrix.arch }}
     steps:
@@ -42,9 +42,9 @@ jobs:
         run: |
           test "$GITHUB_EVENT_NAME" = push
           test "$GITHUB_REPOSITORY" = teruyamato0731/docker-latex-ja
-          test "$IMAGE" = ghcr.io/teruyamato0731/latex-ja
+          test "$IMAGE" = ghcr.io/teruyamato0731/latex-ja-pr10-digest-study
           case "$GITHUB_REF" in
-            refs/heads/main|refs/tags/v*) ;;
+            refs/heads/study/digest-publication-pr10) ;;
             *) exit 1 ;;
           esac
 
@@ -202,6 +202,10 @@ jobs:
           path: ${{ runner.temp }}/latex-ja-devcontainer-samples/*.pdf
           if-no-files-found: error
           retention-days: 30
+
+      - name: Deliberate failed test on first ARM64 attempt (study only)
+        if: inputs.publish && matrix.arch == 'arm64' && github.run_attempt == 1
+        run: exit 1
 
       - name: Record tested manifest digests
         if: inputs.publish
