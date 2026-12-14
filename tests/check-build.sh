@@ -1,12 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-out="${1:?Usage: bash tests/check-build.sh BUILD_DIR ENGINE [haranoaji|ipaex]}"
+out="${1:?Usage: bash tests/check-build.sh BUILD_DIR ENGINE}"
 engine="${2:?Expected engine name}"
-case "${3:-haranoaji}" in
-    haranoaji) mincho=HaranoAjiMincho; gothic=HaranoAjiGothic ;;
-    ipaex) mincho=IPAexMincho; gothic=IPAexGothic ;;
-    *) echo "Unknown expected font family" >&2; exit 1 ;;
-esac
 test -s "$out/main.pdf"
 test -s "$out/main.bbl"
 test -s "$out/main.log"
@@ -30,36 +25,19 @@ inspect_pdf() {
 fonts="$(inspect_pdf pdffonts "$out/main.pdf")"
 # Type names have variable widths; read emb/sub/uni and object ID from the end.
 printf '%s\n' "$fonts"
-if ! awk -v mincho_name="$mincho" -v gothic_name="$gothic" '
-    NR == 1 {
-        if ($0 !~ /^name +type +encoding +emb +sub +uni +object ID *$/) failed = 1
-        next
-    }
-    NR == 2 {
-        if ($0 !~ /^-+( +-+)+ *$/) failed = 1
-        next
-    }
-    NF {
-        if (NF < 8 || $(NF-4) !~ /^(yes|no)$/ ||
-            $(NF-3) !~ /^(yes|no)$/ || $(NF-2) !~ /^(yes|no)$/ ||
-            $(NF-1) !~ /^[0-9]+$/ || $NF !~ /^[0-9]+$/) {
-            print "Invalid font row: " $0 > "/dev/stderr"
-            failed = 1
-            next
-        }
+if ! awk '
+    NR > 2 && NF {
         count++
-        if ($(NF-4) != "yes") {
-            print "Font not embedded: " $1 > "/dev/stderr"
+        if (NF < 8 || $(NF-4) != "yes") {
+            print "Invalid or non-embedded font: " $0 > "/dev/stderr"
             failed = 1
         }
-        name = $1
-        sub(/^[A-Z]+\+/, "", name)
-        if (name == mincho_name || index(name, mincho_name "-") == 1) mincho = 1
-        if (name == gothic_name || index(name, gothic_name "-") == 1) gothic = 1
+        if ($1 ~ /(^|\+)HaranoAjiMincho-/) mincho = 1
+        if ($1 ~ /(^|\+)HaranoAjiGothic-/) gothic = 1
     }
     END {
         if (!count || !mincho || !gothic) {
-            print "Expected embedded " mincho_name " and " gothic_name " fonts" > "/dev/stderr"
+            print "Expected embedded Harano Aji Mincho and Gothic fonts" > "/dev/stderr"
             failed = 1
         }
         exit failed

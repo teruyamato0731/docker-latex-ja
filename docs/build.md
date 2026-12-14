@@ -90,20 +90,34 @@ These are alternative ways to select the Japanese fonts for upLaTeX.
 When using the map option, omit the pxchfon font selection. The sample
 keeps pxchfon so font selection travels with the TeX source.
 
-Check the resulting PDF on the host with Poppler's `pdffonts` and
-`pdftotext` (`poppler-utils` and `poppler-data` on Ubuntu):
+## PDF inspection
+
+Both image variants include Poppler tools and Japanese mapping data
+(`poppler-utils` and `poppler-data`). No Poppler installation is needed on
+the Docker or CI host. Run the tools inside a Dev Container, in the
+Composite Action's `run` input, or through Docker as shown below.
 
 ```sh
 pdffonts build/main.pdf
 pdftotext build/main.pdf -
+pdfinfo build/main.pdf
 ```
 
-The `emb` column should be `yes` for every listed font. The sample tests
-check embedding, the presence of both Harano Aji Mincho and Gothic,
-and Japanese text extraction. If Poppler reports
-`Missing language pack for 'Adobe-Japan1' mapping`, install
-`poppler-data` on the inspection host (not in the LaTeX image); missing entries in the font list
-in this case do not establish that fonts are absent from the PDF.
+For example, from the document root on the host, use a built image
+containing Poppler:
+
+```sh
+docker run --rm --network none \
+  --user "$(id -u):$(id -g)" \
+  --volume "$PWD:/work" \
+  latex-ja:dev pdffonts build/main.pdf
+```
+
+Here `latex-ja:dev` is a local build (see the [development guide](development.md)).
+Use a release image containing Poppler when available; v0.3.0 does not
+include these commands. The `emb` column of `pdffonts` should be `yes` for
+every listed font. The sample tests also check both Harano Aji font
+families and representative Japanese text extraction.
 
 For GitHub Actions, see the [GitHub Action guide](action.md).
 

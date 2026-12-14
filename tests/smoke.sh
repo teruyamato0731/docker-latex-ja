@@ -14,9 +14,18 @@ for engine in lualatex uplatex; do
         --mount "type=bind,source=$work,target=/work" \
         --workdir "/work/$engine" \
         "$image"
-    out="$work/$engine/build"
-    bash "$root/check-build.sh" "$out" "$engine"
 done
+
+# The two builds above deliberately exercise the image's default CMD.
+# Inspect both PDFs in one additional offline container.
+docker run --rm --network none \
+    --user "$(id -u):$(id -g)" \
+    --mount "type=bind,source=$work,target=/work" \
+    "$image" bash -euc '
+        for engine in lualatex uplatex; do
+            bash check-build.sh "$engine/build" "$engine"
+        done
+    '
 
 # Export only PDFs from a successful run; auxiliary files stay temporary.
 if [[ -n "$pdf_output_dir" ]]; then

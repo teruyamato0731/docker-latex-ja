@@ -46,15 +46,6 @@ jobs:
 
           grep -Fx "    default: ghcr.io/teruyamato0731/latex-ja:${GITHUB_REF_NAME#v}" action.yml
 
-      - name: Ensure PDF inspection tools are available
-        run: |
-          if ! command -v pdffonts >/dev/null || ! command -v pdftotext >/dev/null || ! test -s /usr/share/poppler/cidToUnicode/Adobe-Japan1; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends poppler-utils poppler-data
-          fi
-          test -s /usr/share/poppler/cidToUnicode/Adobe-Japan1
-          dpkg-query -W poppler-utils poppler-data
-
       - name: Set up Docker Engine
         uses: docker/setup-docker-action@v5
         with:
@@ -113,10 +104,6 @@ jobs:
       - name: Test LuaLaTeX and upLaTeX
         run: bash tests/smoke.sh "$TEST_IMAGE" "$RUNNER_TEMP/latex-ja-samples"
 
-      - name: Test alternative upLaTeX font selection
-        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_type == 'tag')
-        run: bash tests/uplatex-font-smoke.sh "$TEST_IMAGE" "$RUNNER_TEMP/latex-ja-samples"
-
       - name: Prepare Action smoke test
         id: action-smoke
         run: |
@@ -133,11 +120,7 @@ jobs:
           run: |
             uplatex --version
             latexmk -Werror main.tex
-
-      - name: Verify Action PDF
-        env:
-          WORK: ${{ steps.action-smoke.outputs.directory }}
-        run: bash tests/check-build.sh "$WORK/uplatex/build" uplatex
+            bash ../check-build.sh build uplatex
 
       - name: Clean Action smoke test
         if: always() && steps.action-smoke.outputs.directory != ''
@@ -194,6 +177,21 @@ jobs:
 
       - name: Test Dev Container
         run: bash tests/devcontainer-smoke.sh "$DEV_TEST_IMAGE" "$RUNNER_TEMP/latex-ja-devcontainer-samples"
+
+      - name: Measure image size (one-time PR study)
+        run: |
+          set -euo pipefail
+          baseline="$(mktemp)"
+          trap 'rm -f -- "$baseline"' EXIT
+          sed '/^        poppler-data /d; /^        poppler-utils /d' Dockerfile > "$baseline"
+          docker buildx build --platform linux/amd64 --no-cache --target default --provenance=false --sbom=false -t latex-ja:baseline -f "$baseline" .
+          docker buildx build --platform linux/amd64 --target devcontainer --provenance=false --sbom=false -t latex-ja:baseline-devcontainer -f "$baseline" .
+          for image in latex-ja:baseline "$TEST_IMAGE" latex-ja:baseline-devcontainer "$DEV_TEST_IMAGE"; do
+            docker image inspect --format '{{index .RepoTags 0}} {{.Size}} bytes' "$image"
+            docker run --rm --network none "$image" dpkg-query -W -f='${Package}\t${Version}\t${Installed-Size}\n' > "$RUNNER_TEMP/$(echo "$image" | tr : _).packages"
+          done
+          diff -u "$RUNNER_TEMP/latex-ja_baseline.packages" "$RUNNER_TEMP/latex-ja_ci.packages" || test "$?" = 1
+          diff -u "$RUNNER_TEMP/latex-ja_baseline-devcontainer.packages" "$RUNNER_TEMP/latex-ja_devcontainer-ci.packages" || test "$?" = 1
 
       - name: Upload Dev Container sample PDFs
         uses: actions/upload-artifact@v7

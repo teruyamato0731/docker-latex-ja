@@ -12,6 +12,8 @@ RUN apt-get update \
         fonts-ipaexfont-mincho \
         fonts-noto-cjk \
         latexmk \
+        poppler-data \
+        poppler-utils \
         texlive-bibtex-extra \
         texlive-fonts-recommended \
         texlive-lang-japanese \

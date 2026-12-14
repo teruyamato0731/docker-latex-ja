@@ -41,17 +41,8 @@ ownership manually.
 ## Host-side tests
 
 Run the following from the repository root on a Linux Docker host,
-not inside the development container. Install Poppler's PDF inspection
-tools and Adobe-Japan1 mapping data on the host before running the smoke
-tests. On Ubuntu/Debian:
-
-```sh
-sudo apt-get update
-sudo apt-get install --no-install-recommends poppler-utils poppler-data
-```
-
-These are inspection dependencies only; the Docker images do not require them.
-Run the standard smoke tests:
+not inside the development container. Poppler tools and Japanese mapping
+data are provided by the images; no host Poppler installation is required.
 
 ```sh
 docker build --pull -t latex-ja:dev .
@@ -63,28 +54,14 @@ docker build --target devcontainer -t latex-ja:devcontainer-local .
 bash tests/devcontainer-smoke.sh latex-ja:devcontainer-local
 ```
 
-Both standard smoke-test scripts accept an optional second argument for the
-PDF output directory. Tests use fresh temporary workspaces and verify PDF and bibliography
-generation, references and glyphs, as well as embedding of all listed PDF
-fonts, the presence of the expected Mincho and Gothic fonts, and Japanese text
-extraction. The build-only smoke tests run offline. CI ensures both the
-Poppler tools and Adobe-Japan1 data are available on the host; the image
-dependencies are unchanged. The standard smoke test builds the Harano Aji samples
-with LuaLaTeX and upLaTeX (pxchfon).
-The Dev Container test also checks user identity, UID/GID, permissions,
-locale, sudo, Git, cache generation and latexindent formatting.
-
-The optional compatibility test independently builds the explicit
-dvipdfmx-map alternative and the previous IPAex configuration with the
-same PDF verifier. Run it locally when changing TeX Live or font packages:
-
-```sh
-bash tests/uplatex-font-smoke.sh latex-ja:dev
-```
-
-It also accepts an optional PDF output directory. CI runs it only on stable
-release tags and manual workflow dispatch, not on pull requests or main
-pushes.
+Both smoke-test scripts accept an optional second argument for the PDF
+output directory. Tests use fresh temporary workspaces and verify PDF
+and bibliography generation, references, glyphs, embedding of all listed
+PDF fonts, Harano Aji Mincho and Gothic, and Japanese text extraction.
+PDF checks run inside the images. The build-only smoke test uses the
+default image command for both engines and one offline container for
+PDF inspection. The Dev Container test also checks user identity, UID/GID,
+permissions, locale, sudo, Git, cache generation and latexindent formatting.
 
 To test the public-image configuration in VS Code before release, build
 `latex-ja:devcontainer-local` as above. Create a separate temporary document
@@ -107,8 +84,9 @@ the host shell does not evaluate the script. See the
 
 CI exercises the local Action via `uses: ./` with the just-built
 `latex-ja:ci` image in a fresh workspace subdirectory, using the short
-upLaTeX sample and a multi-command script. Existing direct Docker smoke tests for both engines and
-Dev Container checks remain intact.
+upLaTeX sample and a multi-command script that also inspects the PDF.
+Existing direct Docker smoke tests for both engines and Dev Container
+checks remain intact.
 
 The Action default image is pinned to its release version. Update the
 default in `action.yml` and the corresponding documentation before tagging
@@ -167,9 +145,7 @@ scope `latex-ja-linux-amd64`. Only the Dev Container target exports it
 export covers both variants. GitHub's normal branch cache-access rules
 apply. Export failures are non-fatal, with a two-minute export timeout.
 
-All builds still pull the base image and run both standard smoke tests.
-Stable version tags and manual dispatch also run the optional upLaTeX
-font compatibility test. Cache hits
+All builds still pull the base image and run both smoke tests. Cache hits
 can reuse APT installation layers even when newer packages exist. Release
 and manual runs import no persistent cache and build the first target
 with `no-cache: true`; the second target reuses the freshly constructed
@@ -184,11 +160,10 @@ loading, before judging the improvement.
 ### Test artifacts and publication
 
 Sample PDFs are saved in the `latex-ja-samples` and
-`latex-ja-devcontainer-samples` artifacts for 30 days. Release and manual runs also include the
-alternative upLaTeX PDFs in `latex-ja-samples`.
+`latex-ja-devcontainer-samples` artifacts for 30 days.
 
 Only main pushes and stable version tag pushes publish to GHCR, after both
-standard tests pass (and the compatibility test passes for release tags).
+smoke tests and the Composite Action test pass.
 Docker official Actions handle building, metadata and login.
 The Dev Container CLI starts the local image for testing; its temporary
 UID/GID-adjusted derivative is not published.

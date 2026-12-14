@@ -54,13 +54,10 @@ devcontainer exec --workspace-folder "$work" bash -euc '
     )
     for engine in lualatex uplatex; do
         (cd "$engine" && latexmk)
+        bash check-build.sh "$engine/build" "$engine"
     done
     test -n "$(find "$TEXMFCACHE" -type f -print -quit)"
 ' -- "$(id -u)" "$(id -g)"
-
-for engine in lualatex uplatex; do
-    bash "$root/check-build.sh" "$work/$engine/build" "$engine"
-done
 
 if [[ -n "$pdf_output_dir" ]]; then
     mkdir -p -- "$pdf_output_dir"
