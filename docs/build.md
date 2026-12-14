@@ -102,7 +102,7 @@ The `emb` column should be `yes` for every listed font. The sample tests
 check embedding, the presence of both Harano Aji Mincho and Gothic,
 and Japanese text extraction. If Poppler reports
 `Missing language pack for 'Adobe-Japan1' mapping`, install
-`poppler-data` on the inspection host; missing entries in the font list
+`poppler-data` on the inspection host (not in the LaTeX image); missing entries in the font list
 in this case do not establish that fonts are absent from the PDF.
 
 For GitHub Actions, see the [GitHub Action guide](action.md).

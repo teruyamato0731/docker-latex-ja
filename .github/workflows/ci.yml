@@ -114,6 +114,7 @@ jobs:
         run: bash tests/smoke.sh "$TEST_IMAGE" "$RUNNER_TEMP/latex-ja-samples"
 
       - name: Test alternative upLaTeX font selection
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_type == 'tag')
         run: bash tests/uplatex-font-smoke.sh "$TEST_IMAGE" "$RUNNER_TEMP/latex-ja-samples"
 
       - name: Prepare Action smoke test

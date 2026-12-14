@@ -42,13 +42,20 @@ ownership manually.
 
 Run the following from the repository root on a Linux Docker host,
 not inside the development container. Install Poppler's PDF inspection
-tools and Adobe-Japan1 mapping data (`poppler-utils poppler-data` on
-Ubuntu) on the host before running the smoke tests:
+tools and Adobe-Japan1 mapping data on the host before running the smoke
+tests. On Ubuntu/Debian:
+
+```sh
+sudo apt-get update
+sudo apt-get install --no-install-recommends poppler-utils poppler-data
+```
+
+These are inspection dependencies only; the Docker images do not require them.
+Run the standard smoke tests:
 
 ```sh
 docker build --pull -t latex-ja:dev .
 bash tests/smoke.sh latex-ja:dev
-bash tests/uplatex-font-smoke.sh latex-ja:dev
 
 # Requires Node.js 20+ and the Dev Container CLI.
 npm install --global @devcontainers/cli@0.90.0
@@ -56,19 +63,28 @@ docker build --target devcontainer -t latex-ja:devcontainer-local .
 bash tests/devcontainer-smoke.sh latex-ja:devcontainer-local
 ```
 
-All three smoke-test scripts accept an optional second argument for the PDF
-output directory.
-Tests use fresh temporary workspaces and verify PDF and bibliography
+Both standard smoke-test scripts accept an optional second argument for the
+PDF output directory. Tests use fresh temporary workspaces and verify PDF and bibliography
 generation, references and glyphs, as well as embedding of all listed PDF
 fonts, the presence of the expected Mincho and Gothic fonts, and Japanese text
 extraction. The build-only smoke tests run offline. CI ensures both the
 Poppler tools and Adobe-Japan1 data are available on the host; the image
 dependencies are unchanged. The standard smoke test builds the Harano Aji samples
-with LuaLaTeX and upLaTeX (pxchfon). The additional upLaTeX font test
-independently builds the explicit dvipdfmx-map alternative and the
-previous IPAex configuration, checking each PDF with the same verifier.
+with LuaLaTeX and upLaTeX (pxchfon).
 The Dev Container test also checks user identity, UID/GID, permissions,
 locale, sudo, Git, cache generation and latexindent formatting.
+
+The optional compatibility test independently builds the explicit
+dvipdfmx-map alternative and the previous IPAex configuration with the
+same PDF verifier. Run it locally when changing TeX Live or font packages:
+
+```sh
+bash tests/uplatex-font-smoke.sh latex-ja:dev
+```
+
+It also accepts an optional PDF output directory. CI runs it only on stable
+release tags and manual workflow dispatch, not on pull requests or main
+pushes.
 
 To test the public-image configuration in VS Code before release, build
 `latex-ja:devcontainer-local` as above. Create a separate temporary document
@@ -151,7 +167,9 @@ scope `latex-ja-linux-amd64`. Only the Dev Container target exports it
 export covers both variants. GitHub's normal branch cache-access rules
 apply. Export failures are non-fatal, with a two-minute export timeout.
 
-All builds still pull the base image and run both smoke tests. Cache hits
+All builds still pull the base image and run both standard smoke tests.
+Stable version tags and manual dispatch also run the optional upLaTeX
+font compatibility test. Cache hits
 can reuse APT installation layers even when newer packages exist. Release
 and manual runs import no persistent cache and build the first target
 with `no-cache: true`; the second target reuses the freshly constructed
@@ -166,10 +184,12 @@ loading, before judging the improvement.
 ### Test artifacts and publication
 
 Sample PDFs are saved in the `latex-ja-samples` and
-`latex-ja-devcontainer-samples` artifacts for 30 days.
+`latex-ja-devcontainer-samples` artifacts for 30 days. Release and manual runs also include the
+alternative upLaTeX PDFs in `latex-ja-samples`.
 
 Only main pushes and stable version tag pushes publish to GHCR, after both
-tests pass. Docker official Actions handle building, metadata and login.
+standard tests pass (and the compatibility test passes for release tags).
+Docker official Actions handle building, metadata and login.
 The Dev Container CLI starts the local image for testing; its temporary
 UID/GID-adjusted derivative is not published.
 

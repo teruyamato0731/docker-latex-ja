@@ -12,9 +12,23 @@ for mode in map ipaex; do
 done
 # The standard Harano Aji pxchfon sample is covered by smoke.sh.
 # Build only the alternative map and the previous IPAex configuration here.
+font_line='\usepackage[haranoaji]{pxchfon}'
+if [[ "$(grep -Fxc "$font_line" "$work/map/main.tex")" != 1 ||
+      "$(grep -Fxc "\$dvipdf = 'dvipdfmx %O -o %D %S';" "$work/map/.latexmkrc")" != 1 ]]; then
+    echo "Unexpected upLaTeX sample configuration" >&2
+    exit 1
+fi
 sed -i '/^\\usepackage\[haranoaji\]{pxchfon}$/d' "$work/map/main.tex"
 sed -i 's/dvipdfmx %O -o/dvipdfmx %O -f uptex-haranoaji.map -o/' "$work/map/.latexmkrc"
 sed -i 's/\\usepackage\[haranoaji\]{pxchfon}/\\usepackage[ipaex]{pxchfon}/' "$work/ipaex/main.tex"
+
+if grep -Fq '{pxchfon}' "$work/map/main.tex" ||
+   ! grep -Fxq "\$dvipdf = 'dvipdfmx %O -f uptex-haranoaji.map -o %D %S';" "$work/map/.latexmkrc" ||
+   ! grep -Fxq '\usepackage[ipaex]{pxchfon}' "$work/ipaex/main.tex" ||
+   grep -Fxq "$font_line" "$work/ipaex/main.tex"; then
+    echo "Failed to configure alternative upLaTeX fonts" >&2
+    exit 1
+fi
 
 docker run --rm --network none \
     --user "$(id -u):$(id -g)" \
