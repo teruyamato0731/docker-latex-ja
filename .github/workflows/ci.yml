@@ -48,7 +48,7 @@ jobs:
 
       - name: Ensure PDF inspection tools are available
         run: |
-          if ! command -v pdffonts >/dev/null || ! command -v pdftotext >/dev/null || ! command -v pdftoppm >/dev/null || ! test -s /usr/share/poppler/cidToUnicode/Adobe-Japan1; then
+          if ! command -v pdffonts >/dev/null || ! command -v pdftotext >/dev/null || ! test -s /usr/share/poppler/cidToUnicode/Adobe-Japan1; then
             sudo apt-get update
             sudo apt-get install -y --no-install-recommends poppler-utils poppler-data
           fi
@@ -113,7 +113,7 @@ jobs:
       - name: Test LuaLaTeX and upLaTeX
         run: bash tests/smoke.sh "$TEST_IMAGE" "$RUNNER_TEMP/latex-ja-samples"
 
-      - name: Compare upLaTeX font selection methods
+      - name: Test alternative upLaTeX font selection
         run: bash tests/uplatex-font-smoke.sh "$TEST_IMAGE" "$RUNNER_TEMP/latex-ja-samples"
 
       - name: Prepare Action smoke test
@@ -131,7 +131,6 @@ jobs:
           working-directory: ${{ steps.action-smoke.outputs.directory }}/uplatex
           run: |
             uplatex --version
-            kpsewhich uptex-haranoaji.map
             latexmk -Werror main.tex
 
       - name: Verify Action PDF

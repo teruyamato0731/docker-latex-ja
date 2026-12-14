@@ -56,16 +56,17 @@ docker build --target devcontainer -t latex-ja:devcontainer-local .
 bash tests/devcontainer-smoke.sh latex-ja:devcontainer-local
 ```
 
-Both scripts accept an optional second argument for the PDF output directory.
+All three smoke-test scripts accept an optional second argument for the PDF
+output directory.
 Tests use fresh temporary workspaces and verify PDF and bibliography
 generation, references and glyphs, as well as embedding of all listed PDF
-fonts, the presence of Harano Aji Mincho and Gothic, and Japanese text
+fonts, the presence of the expected Mincho and Gothic fonts, and Japanese text
 extraction. The build-only smoke tests run offline. CI ensures both the
 Poppler tools and Adobe-Japan1 data are available on the host; the image
-dependencies are unchanged. The upLaTeX font test compares independent
-pxchfon and explicit dvipdfmx-map builds and checks the previous IPAex
-configuration. It prints font discovery, map status and detailed
-dvipdfmx logs, and checks text extraction and embedding for each PDF.
+dependencies are unchanged. The standard smoke test builds the Harano Aji samples
+with LuaLaTeX and upLaTeX (pxchfon). The additional upLaTeX font test
+independently builds the explicit dvipdfmx-map alternative and the
+previous IPAex configuration, checking each PDF with the same verifier.
 The Dev Container test also checks user identity, UID/GID, permissions,
 locale, sudo, Git, cache generation and latexindent formatting.
 
