@@ -83,9 +83,7 @@ jobs:
           docker info --format '{{json .DriverStatus}}' | tee /tmp/docker-driver-status.json
           grep -F 'io.containerd.snapshotter.v1' /tmp/docker-driver-status.json
           docker buildx inspect | tee /tmp/docker-builder-info.txt
-          grep -E '^Driver:[[:space:]]+${{ inputs.publish && 'docker-container' || 'docker' }}[[:space:]]*
-
- /tmp/docker-builder-info.txt
+          grep -E "^Driver:[[:space:]]+${{ inputs.publish && 'docker-container' || 'docker' }}[[:space:]]*$" /tmp/docker-builder-info.txt
 
       - name: Log in to GHCR
         if: inputs.publish
