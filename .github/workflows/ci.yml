@@ -1,61 +1,29 @@
-name: Isolated local exporter study
+name: Inspect isolated digest study package
 on:
   push:
     branches: [study/digest-exporters-pr10]
 permissions:
   contents: read
+  packages: read
 jobs:
-  study:
+  registry:
     runs-on: ubuntu-26.04
-    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PACKAGE: teruyamato0731/latex-ja-pr10-digest-study
     steps:
-      - uses: docker/setup-docker-action@v5
-        with:
-          daemon-config: |
-            {"features":{"containerd-snapshotter":true}}
-      - uses: docker/setup-buildx-action@v4
-        with:
-          driver: docker
-      - name: Prepare local registry and small native test image
-        run: |
-          docker run -d --name registry -p 5000:5000 registry:3
-          mkdir -p "$RUNNER_TEMP/exporter-study"
-          printf 'FROM alpine:3.22\nRUN echo test > /proof\n' > "$RUNNER_TEMP/exporter-study/Dockerfile"
-          cd "$RUNNER_TEMP/exporter-study"
-          if docker buildx build --output type=image,name=localhost:5000/study,push=true,push-by-digest=true,name-canonical=true,registry.insecure=true . > docker-driver.log 2>&1; then
-            cat docker-driver.log
-            echo 'Unexpected docker-driver success'
-            exit 1
-          fi
-          cat docker-driver.log
-          grep -F 'push-by-digest is currently not implemented for docker driver' docker-driver.log
-      - uses: docker/setup-buildx-action@v4
-        with:
-          driver: docker-container
-          driver-opts: network=host
-      - name: Compare cached re-export and simultaneous exporters
+      - name: Inspect GHCR tag listing (read only)
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP/exporter-study"
-          common=(--platform linux/amd64 --provenance=false --sbom=false)
-          docker buildx build "${common[@]}" --output type=docker,name=study:local --metadata-file local.json .
-          docker run --rm study:local cat /proof
-          local_digest="$(jq -er '."containerimage.digest"' local.json)"
-          echo "Local exporter digest: $local_digest"
-          docker buildx build "${common[@]}" --output type=image,name=localhost:5000/study,push=true,push-by-digest=true,name-canonical=true,registry.insecure=true --metadata-file pushed.json .
-          pushed_digest="$(jq -er '."containerimage.digest"' pushed.json)"
-          echo "Cached image exporter digest: $pushed_digest"
-          if [[ "$local_digest" == "$pushed_digest" ]]; then echo "C cached export digest MATCH"; else echo "C cached export digest DIFFER"; fi
-          docker pull "localhost:5000/study@$pushed_digest"
-          docker run --rm "localhost:5000/study@$pushed_digest" cat /proof
-          if docker push "localhost:5000/study@$pushed_digest" > docker-push.log 2>&1; then
-            echo 'Docker CLI accepted digest push'
+          token="$(curl -fsS -u "$GITHUB_ACTOR:$GH_TOKEN" "https://ghcr.io/token?service=ghcr.io&scope=repository:$PACKAGE:pull" | jq -er '.token')"
+          echo "::add-mask::$token"
+          status="$(curl -sS -o "$RUNNER_TEMP/tags.json" -w '%{http_code}' -H "Authorization: Bearer $token" "https://ghcr.io/v2/$PACKAGE/tags/list")"
+          echo "HTTP $status"
+          cat "$RUNNER_TEMP/tags.json"
+          if [[ "$status" == 200 ]]; then
+            jq -e '(.tags // []) | length == 0' "$RUNNER_TEMP/tags.json"
+          elif [[ "$status" == 404 ]]; then
+            jq -e 'any(.errors[]; .code == "NAME_UNKNOWN")' "$RUNNER_TEMP/tags.json"
           else
-            echo 'Docker CLI rejected digest push'
+            exit 1
           fi
-          cat docker-push.log
-          docker buildx build "${common[@]}" --output type=docker,name=study:simultaneous --output type=image,name=localhost:5000/study,push=true,push-by-digest=true,name-canonical=true,registry.insecure=true --metadata-file both.json .
-          cat both.json
-          docker run --rm study:simultaneous cat /proof
-          echo 'Simultaneous export completed'
-          curl -fsS http://localhost:5000/v2/study/tags/list
