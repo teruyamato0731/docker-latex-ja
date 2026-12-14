@@ -178,21 +178,6 @@ jobs:
       - name: Test Dev Container
         run: bash tests/devcontainer-smoke.sh "$DEV_TEST_IMAGE" "$RUNNER_TEMP/latex-ja-devcontainer-samples"
 
-      - name: Measure image size (one-time PR study)
-        run: |
-          set -euo pipefail
-          baseline="$(mktemp)"
-          trap 'rm -f -- "$baseline"' EXIT
-          sed '/^        poppler-data /d; /^        poppler-utils /d' Dockerfile > "$baseline"
-          docker buildx build --platform linux/amd64 --no-cache --target default --provenance=false --sbom=false -t latex-ja:baseline -f "$baseline" .
-          docker buildx build --platform linux/amd64 --target devcontainer --provenance=false --sbom=false -t latex-ja:baseline-devcontainer -f "$baseline" .
-          for image in latex-ja:baseline "$TEST_IMAGE" latex-ja:baseline-devcontainer "$DEV_TEST_IMAGE"; do
-            docker image inspect --format '{{index .RepoTags 0}} {{.Size}} bytes' "$image"
-            docker run --rm --network none "$image" dpkg-query -W -f='${Package}\t${Version}\t${Installed-Size}\n' > "$RUNNER_TEMP/$(echo "$image" | tr : _).packages"
-          done
-          diff -u "$RUNNER_TEMP/latex-ja_baseline.packages" "$RUNNER_TEMP/latex-ja_ci.packages" || test "$?" = 1
-          diff -u "$RUNNER_TEMP/latex-ja_baseline-devcontainer.packages" "$RUNNER_TEMP/latex-ja_devcontainer-ci.packages" || test "$?" = 1
-
       - name: Upload Dev Container sample PDFs
         uses: actions/upload-artifact@v7
         with:
