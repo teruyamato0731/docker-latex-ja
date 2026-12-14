@@ -72,7 +72,7 @@ For LuaLaTeX, select the Japanese fonts in the preamble:
 \usepackage[haranoaji,no-math]{luatexja-preset}
 ```
 
-For upLaTeX, select them with:
+For upLaTeX, the sample uses document-local font selection with:
 
 ```latex
 \usepackage[haranoaji]{pxchfon}
@@ -87,14 +87,23 @@ $dvipdf = 'dvipdfmx %O -f uptex-haranoaji.map -o %D %S';
 ```
 
 These are alternative ways to select the Japanese fonts for upLaTeX.
-Check the resulting PDF on the host with Poppler's `pdffonts`:
+When using the map option, omit the pxchfon font selection. The sample
+keeps pxchfon so font selection travels with the TeX source.
+
+Check the resulting PDF on the host with Poppler's `pdffonts` and
+`pdftotext` (`poppler-utils` and `poppler-data` on Ubuntu):
 
 ```sh
 pdffonts build/main.pdf
+pdftotext build/main.pdf -
 ```
 
 The `emb` column should be `yes` for every listed font. The sample tests
-check embedding and the presence of both Harano Aji Mincho and Gothic.
+check embedding, the presence of both Harano Aji Mincho and Gothic,
+and Japanese text extraction. If Poppler reports
+`Missing language pack for 'Adobe-Japan1' mapping`, install
+`poppler-data` on the inspection host; missing entries in the font list
+in this case do not establish that fonts are absent from the PDF.
 
 For GitHub Actions, see the [GitHub Action guide](action.md).
 

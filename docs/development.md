@@ -41,12 +41,14 @@ ownership manually.
 ## Host-side tests
 
 Run the following from the repository root on a Linux Docker host,
-not inside the development container. Install Poppler's `pdffonts`
-(`poppler-utils` on Ubuntu) on the host before running the smoke tests:
+not inside the development container. Install Poppler's PDF inspection
+tools and Adobe-Japan1 mapping data (`poppler-utils poppler-data` on
+Ubuntu) on the host before running the smoke tests:
 
 ```sh
 docker build --pull -t latex-ja:dev .
 bash tests/smoke.sh latex-ja:dev
+bash tests/uplatex-font-smoke.sh latex-ja:dev
 
 # Requires Node.js 20+ and the Dev Container CLI.
 npm install --global @devcontainers/cli@0.90.0
@@ -57,9 +59,13 @@ bash tests/devcontainer-smoke.sh latex-ja:devcontainer-local
 Both scripts accept an optional second argument for the PDF output directory.
 Tests use fresh temporary workspaces and verify PDF and bibliography
 generation, references and glyphs, as well as embedding of all listed PDF
-fonts and the presence of Harano Aji Mincho and Gothic. The build-only
-smoke tests run offline. CI uses the host's `pdffonts` or installs
-`poppler-utils` if it is missing; the image dependencies are unchanged.
+fonts, the presence of Harano Aji Mincho and Gothic, and Japanese text
+extraction. The build-only smoke tests run offline. CI ensures both the
+Poppler tools and Adobe-Japan1 data are available on the host; the image
+dependencies are unchanged. The upLaTeX font test compares independent
+pxchfon and explicit dvipdfmx-map builds and checks the previous IPAex
+configuration. It prints font discovery, map status and detailed
+dvipdfmx logs, and checks text extraction and embedding for each PDF.
 The Dev Container test also checks user identity, UID/GID, permissions,
 locale, sudo, Git, cache generation and latexindent formatting.
 
