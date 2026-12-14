@@ -193,6 +193,42 @@ is public to allow anonymous pulls. The repository's visibility is separate.
 APT versions are intentionally not pinned; rebuilds of the same commit can
 differ. Use image digests for exact image references.
 
+### Attach sample PDFs
+
+For each release, download the `latex-ja-samples` artifact from the
+successful workflow run triggered by that exact release tag (not a PR,
+main push, manual run, or the Dev Container artifact). Attach
+`lualatex.pdf` and `uplatex.pdf` as individual GitHub Release assets.
+Use the original PDFs without rebuilding or modifying them, and download
+the artifact before its 30-day retention period expires.
+
+When creating the GitHub Release, add both files through the release
+editor. For an already created release, the same operation can be done
+with the authenticated GitHub CLI from this repository:
+
+```sh
+tag=v0.4.0
+# Replace with the successful workflow run ID for this exact tag.
+run_id=49271367750
+work="$(mktemp -d)"
+gh run download "$run_id" --name latex-ja-samples --dir "$work"
+gh release upload "$tag" "$work/lualatex.pdf" "$work/uplatex.pdf"
+```
+
+Confirm both assets can be downloaded from the published Release and
+compare them byte-for-byte against the original artifact files:
+
+```sh
+gh release download "$tag" --pattern lualatex.pdf --pattern uplatex.pdf \
+  --dir "$work/verified"
+cmp "$work/lualatex.pdf" "$work/verified/lualatex.pdf"
+cmp "$work/uplatex.pdf" "$work/verified/uplatex.pdf"
+rm -rf -- "$work"
+```
+
+Do not replace existing assets or regenerate PDFs to fill a missing
+artifact; investigate any mismatch before proceeding.
+
 ## Licensing
 
 Repository-owned code is MIT-licensed. Ubuntu, TeX Live, fonts and other
