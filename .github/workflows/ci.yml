@@ -1,4 +1,4 @@
-name: Inspect isolated digest study package
+name: Verify isolated published indexes
 on:
   push:
     branches: [study/digest-exporters-pr10]
@@ -11,19 +11,38 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       PACKAGE: teruyamato0731/latex-ja-pr10-digest-study
+      TAG: sha-0b86da0f0899713a8ca11902293bc50788b024b4
     steps:
-      - name: Inspect GHCR tag listing (read only)
+      - name: Inspect tags, index digests and compressed blob sizes
         run: |
           set -euo pipefail
           token="$(curl -fsS -u "$GITHUB_ACTOR:$GH_TOKEN" "https://ghcr.io/token?service=ghcr.io&scope=repository:$PACKAGE:pull" | jq -er '.token')"
           echo "::add-mask::$token"
-          status="$(curl -sS -o "$RUNNER_TEMP/tags.json" -w '%{http_code}' -H "Authorization: Bearer $token" "https://ghcr.io/v2/$PACKAGE/tags/list")"
-          echo "HTTP $status"
-          cat "$RUNNER_TEMP/tags.json"
-          if [[ "$status" == 200 ]]; then
-            jq -e '(.tags // []) | length == 0' "$RUNNER_TEMP/tags.json"
-          elif [[ "$status" == 404 ]]; then
-            jq -e 'any(.errors[]; .code == "NAME_UNKNOWN")' "$RUNNER_TEMP/tags.json"
-          else
-            exit 1
-          fi
+          accept='application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json'
+          base="https://ghcr.io/v2/$PACKAGE"
+          get() { curl -fsS -H "Authorization: Bearer $token" -H "Accept: $accept" "$base/$1"; }
+          get tags/list | tee "$RUNNER_TEMP/tags.json"
+          jq -e --arg tag "$TAG" '(.tags | sort) == ([$tag, ($tag+"-devcontainer")] | sort)' "$RUNNER_TEMP/tags.json"
+          cd "$RUNNER_TEMP"
+          for variant in build dev; do
+            if [[ "$variant" == build ]]; then ref="$TAG"; else ref="$TAG-devcontainer"; fi
+            get "manifests/$ref" > "$variant-index.json"
+            echo "$variant index sha256:$(sha256sum "$variant-index.json" | cut -d' ' -f1)"
+            jq -c '.manifests[] | {digest,platform}' "$variant-index.json"
+            for arch in amd64 arm64; do
+              digest="$(jq -er --arg arch "$arch" '.manifests[] | select(.platform.os=="linux" and .platform.architecture==$arch) | .digest' "$variant-index.json")"
+              case "$variant-$arch" in
+                build-amd64) expected=sha256:02fb7fb1aca50cc6174b24405e191483e2fb4e71ece6defc09ed0070b10f47fe ;;
+                dev-amd64) expected=sha256:20a0f32db22ed2eda90c2680e8ea62e6e658ce9161020f43bdff78b7df1ad76f ;;
+                build-arm64) expected=sha256:bd3ce71df3e570fa0c2645b5a30972945ef10055285991b312ed057e2fbb711f ;;
+                dev-arm64) expected=sha256:94c13269001893e2632714de0d62c6dcf67e9fe9dd77ee49b077bffa6c5f0ffd ;;
+              esac
+              test "$digest" = "$expected"
+              get "manifests/$digest" > "$variant-$arch.json"
+              test "sha256:$(sha256sum "$variant-$arch.json" | cut -d' ' -f1)" = "$digest"
+              echo "$variant-$arch compressed blob bytes: $(jq '[.config.size, .layers[].size] | add' "$variant-$arch.json")"
+            done
+          done
+          for arch in amd64 arm64; do
+            echo "$arch unique compressed blobs across both variants: $(jq -s '[.[] | .config, .layers[]] | unique_by(.digest) | map(.size) | add' "build-$arch.json" "dev-$arch.json")"
+          done
