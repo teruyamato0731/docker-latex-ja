@@ -1,284 +1,61 @@
-name: Build and test images
-
+name: Isolated local exporter study
 on:
-  pull_request:
-    paths-ignore:
-      - README.md
-      - "docs/**"
-      - LICENSE
   push:
-    branches: [main]
-    tags: ["v*"]
-  workflow_dispatch:
-
-concurrency:
-  # Cancel superseded PR runs, but never group separate publication runs.
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
+    branches: [study/digest-exporters-pr10]
 permissions:
   contents: read
-  packages: read
-
 jobs:
-  build:
-    name: Build and test (${{ matrix.arch }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            runner: ubuntu-26.04
-          - arch: arm64
-            runner: ubuntu-26.04-arm
-    runs-on: ${{ matrix.runner }}
-    permissions:
-      contents: read
-      packages: write
-    timeout-minutes: 40
-    env:
-      IMAGE: ghcr.io/teruyamato0731/latex-ja
-      TEST_IMAGE: latex-ja:ci
-      DEV_TEST_IMAGE: latex-ja:devcontainer-ci
-      # Release tags and manual runs use a fresh APT build.
-      USE_BUILD_CACHE: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
-      ARCH: ${{ matrix.arch }}
-      BUILD_CACHE_SCOPE: latex-ja-linux-${{ matrix.arch }}
+  study:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Validate release
-        if: github.event_name == 'push' && github.ref_type == 'tag'
-        run: |
-          if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo 'Expected a release tag vMAJOR.MINOR.PATCH' >&2
-            exit 1
-          fi
-
-          grep -Fx "    default: ghcr.io/teruyamato0731/latex-ja:${GITHUB_REF_NAME#v}" action.yml
-
-      - name: Set up Docker Engine
-        uses: docker/setup-docker-action@v5
+      - uses: docker/setup-docker-action@v5
         with:
           daemon-config: |
-            {
-              "features": {
-                "containerd-snapshotter": true
-              }
-            }
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+            {"features":{"containerd-snapshotter":true}}
+      - uses: docker/setup-buildx-action@v4
         with:
           driver: docker
-
-      - name: Verify native architecture and Docker storage and builder
+      - name: Prepare local registry and small native test image
         run: |
-          uname -m
-          case "$ARCH:$(uname -m)" in
-            amd64:x86_64|arm64:aarch64) ;;
-            *) echo 'Unexpected runner architecture' >&2; exit 1 ;;
-          esac
-          test "$(docker info --format '{{.OSType}}')" = linux
-          case "$ARCH:$(docker info --format '{{.Architecture}}')" in
-            amd64:x86_64|amd64:amd64|arm64:aarch64|arm64:arm64) ;;
-            *) echo 'Unexpected Docker daemon architecture' >&2; exit 1 ;;
-          esac
-          docker version
-          docker info --format '{{json .DriverStatus}}' | tee /tmp/docker-driver-status.json
-          grep -F 'io.containerd.snapshotter.v1' /tmp/docker-driver-status.json
-          docker buildx inspect | tee /tmp/docker-builder-info.txt
-          grep -E '^Driver:[[:space:]]+docker[[:space:]]*$' /tmp/docker-builder-info.txt
-
-      - name: Extract Docker metadata
-        id: meta
-        uses: docker/metadata-action@v6
+          docker run -d --name registry -p 5000:5000 registry:3
+          mkdir -p "$RUNNER_TEMP/exporter-study"
+          printf 'FROM alpine:3.22\nRUN echo test > /proof\n' > "$RUNNER_TEMP/exporter-study/Dockerfile"
+          cd "$RUNNER_TEMP/exporter-study"
+          if docker buildx build --output type=image,name=localhost:5000/study,push=true,push-by-digest=true,name-canonical=true,registry.insecure=true . > docker-driver.log 2>&1; then
+            cat docker-driver.log
+            echo 'Unexpected docker-driver success'
+            exit 1
+          fi
+          cat docker-driver.log
+          grep -F 'push-by-digest is currently not implemented for docker driver' docker-driver.log
+      - uses: docker/setup-buildx-action@v4
         with:
-          images: ${{ env.IMAGE }}
-          flavor: latest=auto
-          tags: |
-            type=sha,format=long,enable=${{ github.ref_type != 'tag' }}
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-          labels: |
-            org.opencontainers.image.title=latex-ja
-            org.opencontainers.image.description=Japanese LaTeX build environment with LuaLaTeX, upLaTeX and latexmk
-
-      - name: Build image
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          target: default
-          platforms: linux/${{ matrix.arch }}
-          pull: true
-          no-cache: ${{ env.USE_BUILD_CACHE != 'true' }}
-          cache-from: ${{ env.USE_BUILD_CACHE == 'true' && format('type=gha,scope={0}', env.BUILD_CACHE_SCOPE) || '' }}
-          # The docker driver stores tagged results locally.
-          provenance: false
-          sbom: false
-          push: false
-          tags: |
-            ${{ env.TEST_IMAGE }}
-            ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-
-      - name: Test LuaLaTeX and upLaTeX
+          driver: docker-container
+          driver-opts: network=host
+      - name: Compare cached re-export and simultaneous exporters
         run: |
-          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$TEST_IMAGE")" = "linux/$ARCH"
-          docker image inspect --format 'Image {{.Os}}/{{.Architecture}} {{.Id}} size={{.Size}} bytes' "$TEST_IMAGE"
-          docker image inspect --platform "linux/$ARCH" --format '{{json .Descriptor}}' "$TEST_IMAGE" |
-            jq -e 'select(.mediaType == "application/vnd.oci.image.manifest.v1+json" or .mediaType == "application/vnd.docker.distribution.manifest.v2+json") | select(.digest | test("^sha256:[a-f0-9]{64}$"))'
-          bash tests/smoke.sh "$TEST_IMAGE" "$RUNNER_TEMP/latex-ja-samples"
-
-      - name: Prepare Action smoke test
-        id: action-smoke
-        run: |
-          work="$(mktemp -d "$GITHUB_WORKSPACE/.action-smoke.XXXXXX")"
-          cp -R tests/. "$work/"
-          rm -rf -- "$work/uplatex/build"
-          printf 'directory=%s\n' "${work#"$GITHUB_WORKSPACE"/}" >> "$GITHUB_OUTPUT"
-
-      - name: Test Composite Action
-        uses: ./
-        with:
-          image: ${{ env.TEST_IMAGE }}
-          working-directory: ${{ steps.action-smoke.outputs.directory }}/uplatex
-          run: |
-            uplatex --version
-            latexmk -Werror main.tex
-            bash ../check-build.sh build uplatex
-
-      - name: Clean Action smoke test
-        if: always() && steps.action-smoke.outputs.directory != ''
-        env:
-          WORK: ${{ steps.action-smoke.outputs.directory }}
-        run: rm -rf -- "$GITHUB_WORKSPACE/$WORK"
-
-      - name: Upload sample PDFs
-        uses: actions/upload-artifact@v7
-        with:
-          name: latex-ja-samples-${{ matrix.arch }}
-          overwrite: true
-          path: ${{ runner.temp }}/latex-ja-samples/*.pdf
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Extract Dev Container metadata
-        id: dev-meta
-        uses: docker/metadata-action@v6
-        with:
-          images: ${{ env.IMAGE }}
-          flavor: latest=false
-          tags: |
-            type=sha,format=long,suffix=-devcontainer,enable=${{ github.ref_type != 'tag' }}
-            type=semver,pattern={{version}},suffix=-devcontainer
-            type=semver,pattern={{major}}.{{minor}},suffix=-devcontainer
-            type=raw,value=devcontainer,enable=${{ github.ref_type == 'tag' }}
-          labels: |
-            org.opencontainers.image.title=latex-ja (Dev Container)
-            org.opencontainers.image.description=Japanese LaTeX development environment with VS Code Dev Container metadata
-
-      - name: Build Dev Container image
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          target: devcontainer
-          platforms: linux/${{ matrix.arch }}
-          pull: true
-          # This target includes the builder stage, so one max-mode export
-          # covers both variants without uploading the common layers twice.
-          # On fresh runs, reuse only the current builder's local cache.
-          cache-from: ${{ env.USE_BUILD_CACHE == 'true' && format('type=gha,scope={0}', env.BUILD_CACHE_SCOPE) || '' }}
-          cache-to: ${{ env.USE_BUILD_CACHE == 'true' && format('type=gha,scope={0},mode=max,ignore-error=true,timeout=2m', env.BUILD_CACHE_SCOPE) || '' }}
-          # The docker driver stores tagged results locally.
-          provenance: false
-          sbom: false
-          push: false
-          tags: |
-            ${{ env.DEV_TEST_IMAGE }}
-            ${{ steps.dev-meta.outputs.tags }}
-          labels: ${{ steps.dev-meta.outputs.labels }}
-
-      - name: Install Dev Container CLI
-        run: npm install --global @devcontainers/cli@0.90.0
-
-      - name: Test Dev Container
-        run: |
-          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$DEV_TEST_IMAGE")" = "linux/$ARCH"
-          docker image inspect --format 'Image {{.Os}}/{{.Architecture}} {{.Id}} size={{.Size}} bytes' "$DEV_TEST_IMAGE"
-          docker image inspect --platform "linux/$ARCH" --format '{{json .Descriptor}}' "$DEV_TEST_IMAGE" |
-            jq -e 'select(.mediaType == "application/vnd.oci.image.manifest.v1+json" or .mediaType == "application/vnd.docker.distribution.manifest.v2+json") | select(.digest | test("^sha256:[a-f0-9]{64}$"))'
-          bash tests/devcontainer-smoke.sh "$DEV_TEST_IMAGE" "$RUNNER_TEMP/latex-ja-devcontainer-samples"
-
-      - name: Upload Dev Container sample PDFs
-        uses: actions/upload-artifact@v7
-        with:
-          name: latex-ja-devcontainer-samples-${{ matrix.arch }}
-          overwrite: true
-          path: ${{ runner.temp }}/latex-ja-devcontainer-samples/*.pdf
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Log in to GHCR
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Push tested platform images
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-        env:
-          TAGS: ${{ steps.meta.outputs.tags }}
-          DEV_TAGS: ${{ steps.dev-meta.outputs.tags }}
-        run: bash scripts/push-platform.sh
-
-      - name: Upload publication digests
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-        uses: actions/upload-artifact@v7
-        with:
-          name: image-digests-${{ matrix.arch }}
-          path: ${{ runner.temp }}/image-digests/digests.json
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 30
-
-  publish:
-    name: Publish multi-platform images
-    needs: build
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      packages: write
-    env:
-      IMAGE: ghcr.io/teruyamato0731/latex-ja
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Download publication digests
-        uses: actions/download-artifact@v8
-        with:
-          pattern: image-digests-*
-          path: ${{ runner.temp }}/image-digests
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-        with:
-          driver: docker
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Publish and verify image indexes
-        run: bash scripts/publish-indexes.sh "$RUNNER_TEMP/image-digests"
+          set -euo pipefail
+          cd "$RUNNER_TEMP/exporter-study"
+          common=(--platform linux/amd64 --provenance=false --sbom=false)
+          docker buildx build "${common[@]}" --output type=docker,name=study:local --metadata-file local.json .
+          docker run --rm study:local cat /proof
+          local_digest="$(jq -er '."containerimage.digest"' local.json)"
+          echo "Local exporter digest: $local_digest"
+          docker buildx build "${common[@]}" --output type=image,name=localhost:5000/study,push=true,push-by-digest=true,name-canonical=true,registry.insecure=true --metadata-file pushed.json .
+          pushed_digest="$(jq -er '."containerimage.digest"' pushed.json)"
+          echo "Cached image exporter digest: $pushed_digest"
+          if [[ "$local_digest" == "$pushed_digest" ]]; then echo "C cached export digest MATCH"; else echo "C cached export digest DIFFER"; fi
+          docker pull "localhost:5000/study@$pushed_digest"
+          docker run --rm "localhost:5000/study@$pushed_digest" cat /proof
+          if docker push "localhost:5000/study@$pushed_digest" > docker-push.log 2>&1; then
+            echo 'Docker CLI accepted digest push'
+          else
+            echo 'Docker CLI rejected digest push'
+          fi
+          cat docker-push.log
+          docker buildx build "${common[@]}" --output type=docker,name=study:simultaneous --output type=image,name=localhost:5000/study,push=true,push-by-digest=true,name-canonical=true,registry.insecure=true --metadata-file both.json .
+          cat both.json
+          docker run --rm study:simultaneous cat /proof
+          echo 'Simultaneous export completed'
+          curl -fsS http://localhost:5000/v2/study/tags/list
