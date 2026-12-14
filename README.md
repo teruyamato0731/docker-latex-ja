@@ -32,7 +32,7 @@ From a document project containing `.latexmkrc`:
 docker run --rm \
   --user "$(id -u):$(id -g)" \
   --volume "$PWD:/work" \
-  ghcr.io/teruyamato0731/latex-ja:0.3.0
+  ghcr.io/teruyamato0731/latex-ja:0.4.0
 ```
 
 The default command is `latexmk`. Output is written to the mounted project.
@@ -45,7 +45,7 @@ Use the Composite Action on a Linux Docker runner:
 ```yaml
 steps:
   - uses: actions/checkout@v7
-  - uses: teruyamato0731/docker-latex-ja@v0.3.0
+  - uses: teruyamato0731/docker-latex-ja@v0.4.0
   - uses: actions/upload-artifact@v7
     with:
       name: document
@@ -63,7 +63,7 @@ Create `.devcontainer/devcontainer.json`:
 ```json
 {
   "name": "Japanese LaTeX",
-  "image": "ghcr.io/teruyamato0731/latex-ja:0.3.0-devcontainer"
+  "image": "ghcr.io/teruyamato0731/latex-ja:0.4.0-devcontainer"
 }
 ```
 
@@ -75,12 +75,12 @@ and run **Dev Containers: Reopen in Container**. See the
 
 | | Build-only | Dev Container |
 | --- | --- | --- |
-| Specific release | `0.3.0` | `0.3.0-devcontainer` |
-| Minor series | `0.3` | `0.3-devcontainer` |
+| Specific release | `0.4.0` | `0.4.0-devcontainer` |
+| Minor series | `0.4` | `0.4-devcontainer` |
 | Latest stable | `latest` | `devcontainer` |
 
 The Dev Container variant starts with v0.2.0 and the Action with v0.3.0.
-The versioned examples above use v0.3.0; see [Releases](https://github.com/teruyamato0731/docker-latex-ja/releases).
+The versioned examples above use v0.4.0; see [Releases](https://github.com/teruyamato0731/docker-latex-ja/releases).
 Use a specific release or image digest to avoid unexpected image updates,
 or choose `latest` / `devcontainer` to track stable releases.
 

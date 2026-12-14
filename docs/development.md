@@ -180,8 +180,8 @@ release tag, for example:
 ```sh
 git switch main
 git pull --ff-only
-git tag -a v0.3.0 -m "Release v0.3.0"
-git push origin v0.3.0
+git tag -a v0.4.0 -m "Release v0.4.0"
+git push origin v0.4.0
 ```
 
 Verify the tag workflow and both published images before creating the GitHub

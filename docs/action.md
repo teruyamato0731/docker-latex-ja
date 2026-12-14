@@ -30,7 +30,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: teruyamato0731/docker-latex-ja@v0.3.0
+      - uses: teruyamato0731/docker-latex-ja@v0.4.0
 
       - uses: actions/upload-artifact@v7
         with:
@@ -47,7 +47,7 @@ public image.
 
 | Input | Default | Description |
 | --- | --- | --- |
-| `image` | `ghcr.io/teruyamato0731/latex-ja:0.3.0` | Build-only Docker image (tag or digest) |
+| `image` | `ghcr.io/teruyamato0731/latex-ja:0.4.0` | Build-only Docker image (tag or digest) |
 | `working-directory` | `.` | Existing directory relative to the checked-out workspace |
 | `run` | `latexmk` | Nonempty Bash script executed inside the container |
 
@@ -59,7 +59,7 @@ status determines the step result. The Action has no outputs.
 ## Custom commands
 
 ```yaml
-- uses: teruyamato0731/docker-latex-ja@v0.3.0
+- uses: teruyamato0731/docker-latex-ja@v0.4.0
   with:
     working-directory: docs/thesis
     run: latexmk -Werror main.tex
@@ -68,7 +68,7 @@ status determines the step result. The Action has no outputs.
 Multiple commands use normal Bash syntax:
 
 ```yaml
-- uses: teruyamato0731/docker-latex-ja@v0.3.0
+- uses: teruyamato0731/docker-latex-ja@v0.4.0
   with:
     run: |
       lualatex --version
@@ -91,7 +91,7 @@ The default image is pinned to the Action's release. To follow the
 newest stable image instead, explicitly use:
 
 ```yaml
-- uses: teruyamato0731/docker-latex-ja@v0.3.0
+- uses: teruyamato0731/docker-latex-ja@v0.4.0
   with:
     image: ghcr.io/teruyamato0731/latex-ja:latest
 ```
@@ -111,7 +111,7 @@ Linux Docker runner:
     docker run --rm --network none \
       --user "$(id -u):$(id -g)" \
       --volume "$GITHUB_WORKSPACE:/work" \
-      ghcr.io/teruyamato0731/latex-ja:0.3.0
+      ghcr.io/teruyamato0731/latex-ja:0.4.0
 ```
 
 See the [build guide](build.md) for details.

@@ -7,7 +7,7 @@ branding:
 inputs:
   image:
     description: Build-only Docker image (tag or digest)
-    default: ghcr.io/teruyamato0731/latex-ja:0.3.0
+    default: ghcr.io/teruyamato0731/latex-ja:0.4.0
   working-directory:
     description: Document directory relative to the checked-out workspace
     default: .
