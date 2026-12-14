@@ -41,7 +41,8 @@ ownership manually.
 ## Host-side tests
 
 Run the following from the repository root on a Linux Docker host,
-not inside the development container:
+not inside the development container. Poppler tools and Japanese mapping
+data are provided by the images; no host Poppler installation is required.
 
 ```sh
 docker build --pull -t latex-ja:dev .
@@ -53,11 +54,14 @@ docker build --target devcontainer -t latex-ja:devcontainer-local .
 bash tests/devcontainer-smoke.sh latex-ja:devcontainer-local
 ```
 
-Both scripts accept an optional second argument for the PDF output directory.
-Tests use fresh temporary workspaces and verify PDF and bibliography
-generation, references and glyphs. The build-only smoke tests run offline.
-The Dev Container test also checks user identity, UID/GID, permissions,
-locale, sudo, Git, cache generation and latexindent formatting.
+Both smoke-test scripts accept an optional second argument for the PDF
+output directory. Tests use fresh temporary workspaces and verify PDF
+and bibliography generation, references, glyphs, embedding of all listed
+PDF fonts, Harano Aji Mincho and Gothic, and Japanese text extraction.
+PDF checks run inside the images. The build-only smoke test uses the
+default image command for both engines and one offline container for
+PDF inspection. The Dev Container test also checks user identity, UID/GID,
+permissions, locale, sudo, Git, cache generation and latexindent formatting.
 
 To test the public-image configuration in VS Code before release, build
 `latex-ja:devcontainer-local` as above. Create a separate temporary document
@@ -70,6 +74,28 @@ as described in the [Dev Container guide](devcontainer.md#latex-workshop).
 This checks editor metadata consumption independently of the repository's
 explicit settings and the CLI smoke test.
 
+## Composite Action
+
+The repository root contains `action.yml`, which invokes
+`scripts/action.sh`. The Action runs a Bash script inside the build-only
+image (default: `latexmk`). Inputs are passed as environment variables;
+the host shell does not evaluate the script. See the
+[GitHub Action guide](action.md) for the public API.
+
+CI exercises the local Action via `uses: ./` with the just-built
+`latex-ja:ci` image in a fresh workspace subdirectory, using the short
+upLaTeX sample and a multi-command script that also inspects the PDF.
+Existing direct Docker smoke tests for both engines and Dev Container
+checks remain intact.
+
+The Action default image is pinned to its release version. Update the
+default in `action.yml` and the corresponding documentation before tagging
+each release; the release validation step checks the tag format and that
+the release tag matches the image default.
+The Action with default inputs can be used after the release image has
+been published. During development use an existing image or a locally
+built image via the explicit `image` input.
+
 ## CI and publication
 
 The [workflow](../.github/workflows/ci.yml) builds and tests both variants
@@ -79,18 +105,15 @@ the workflow. Changes to the Dockerfile, CI, tests, repository Dev Container
 configuration, or any other files still trigger it. Main and release pushes
 always build, preserving the SHA-tag and stable-tag publication policy.
 Superseded PR runs are cancelled; main, tag and manual runs are independent.
+The build matrix uses native runners (`ubuntu-26.04` for linux/amd64 and
+`ubuntu-26.04-arm` for linux/arm64), with no QEMU setup. Each job checks
+the runner, Docker daemon and both image architectures and reports image
+sizes in bytes from Docker image inspection (not compressed download sizes).
+Both matrix jobs run the same tests, including the Composite Action.
 
 If branch protection is configured in the future, avoid requiring a check
 from a path-filtered workflow: GitHub can leave skipped checks pending.
 Use a lightweight always-running required check if needed.
-
-### Native platform matrix
-
-Each workflow builds and tests both image variants on native GitHub-hosted
-Linux runners: `ubuntu-24.04` for amd64 and `ubuntu-24.04-arm` for arm64.
-Both use the same Dockerfile, tests and containerd image store setup.
-There is no QEMU emulation or cross-compilation in CI. The workflow checks
-the runner architecture and local image platform before testing.
 
 ### Docker Engine and image store
 
@@ -123,7 +146,7 @@ including Docker setup, cache transfer and tests, to evaluate the benefit.
 
 PR and main builds import the GitHub Actions cache with the architecture
 scopes `latex-ja-linux-amd64` and `latex-ja-linux-arm64`. Only the Dev
-Container target on each runner exports its cache
+Container target exports its architecture-specific cache
 (`mode=max`): this target includes the shared builder stage, so one
 export covers both variants. GitHub's normal branch cache-access rules
 apply. Export failures are non-fatal, with a two-minute export timeout.
@@ -142,62 +165,107 @@ loading, before judging the improvement.
 
 ### Test artifacts and publication
 
-Sample PDFs are saved in the `latex-ja-samples-<arch>` and
-`latex-ja-devcontainer-samples-<arch>` artifacts for 30 days.
+Sample PDFs are saved for 30 days as four artifacts:
+`latex-ja-samples-amd64`, `latex-ja-samples-arm64`,
+`latex-ja-devcontainer-samples-amd64`, and
+`latex-ja-devcontainer-samples-arm64`. Each contains both engines' PDFs.
+Download the desired artifact from the workflow run page or use
+`gh run download RUN_ID --name latex-ja-samples-arm64`.
+The earlier workflows through v0.4.0 used unsuffixed artifact names.
 
-Only main pushes and stable version tag pushes publish to GHCR. Each
-matrix job pushes its two original, locally tested platform images under
-run-specific staging tags (`staging-<run-id>-<attempt>-<arch>` and its
-`-devcontainer` variant) after both local smoke tests pass. It uploads
-the registry digests and metadata tag sets as a small artifact. The
-Dev Container CLI's temporary UID/GID-adjusted derivative is not published.
+Only main pushes and stable version tag pushes publish to GHCR. Each matrix
+job pushes its two locally tested platform images (not the UID/GID-adjusted
+Dev Container derivative) to staging tags containing the run ID, run
+attempt and architecture. It records their immutable manifest digests,
+public tag sets and workflow identity in a per-architecture artifact.
+After both jobs succeed, the publish job validates both records, verifies
+the source manifests and previews both indexes before writing public tags.
+It creates indexes from the immutable digests without rebuilding, then
+checks that every published tag contains exactly the two expected Linux
+platforms and their digests.
 
-The publish job runs only after **both** architecture jobs succeed.
-It assembles and verifies the two multi-platform indexes with
-`docker buildx imagetools create`, using immutable registry digests rather
-than rebuilding or relying on mutable staging tags. Each public tag
-must contain exactly the tested linux/amd64 and linux/arm64 manifests.
-
-Staging tags are implementation details and remain visible in the package;
-they may exist even if a different architecture fails. Do not use them
-as stable releases. Cleanup is deliberately not automated, since deleting
-a GHCR image version can also remove manifests referenced by public indexes.
-PRs and manual dispatch do not push any image. Failed-job reruns can reuse
-the successful architecture's digest artifact from the same workflow run;
-full reruns replace both artifacts.
+A failed architecture may leave staging images but cannot start the index
+job. Staging tags are not user-facing and are not automatically removed.
+A failed-job rerun can reuse the successful architecture's record from an
+earlier attempt in the same run; a rebuilt architecture overwrites its
+record and uses a new staging tag. A publish-only retry reuses the records.
+Do not rerun older releases after a newer release or reuse stable version
+tags: floating aliases can move backwards, and rebuilding can change
+unpinned APT dependencies. Publish one stable version at a time. The two
+indexes and their aliases cannot be updated atomically; a partial registry
+failure requires inspection and retry before announcing a release.
 
 Main pushes produce `sha-<full-commit-sha>` and
 `sha-<full-commit-sha>-devcontainer`. Stable tags produce the release,
 minor series and latest tags listed in the [README](../README.md#image-tags).
+Existing releases through v0.4.0 remain amd64-only. Registry publication
+is not exercised by PR workflows; Mac VS Code GUI integration is not
+covered by native Linux CI.
 
 ## Release
 
-After successful main CI and manual editor checks, publish a new stable
-release tag, for example:
+After successful main CI and applicable manual editor checks, publish a new stable
+release tag (replace the version with the new release):
 
 ```sh
 git switch main
 git pull --ff-only
-git tag -a v0.3.0 -m "Release v0.3.0"
-git push origin v0.3.0
+git tag -a v0.4.0 -m "Release v0.4.0"
+git push origin v0.4.0
 ```
 
-Verify the tag workflow and both published image indexes before creating
-the GitHub Release:
-
-```sh
-docker buildx imagetools inspect ghcr.io/teruyamato0731/latex-ja:0.3.0
-docker buildx imagetools inspect ghcr.io/teruyamato0731/latex-ja:0.3.0-devcontainer
-```
-
-Both must contain linux/amd64 and linux/arm64. Apple Silicon VS Code
-integration still requires a manual editor check. Update the versioned examples in the documentation when releasing
-a new version. Publish stable tags in increasing order and never reuse them.
+Verify the tag workflow and both published indexes (including native pulls
+on available Linux amd64/arm64 hosts) before creating the GitHub Release. Update the Action default image and versioned documentation
+examples before creating a new release tag. Publish stable tags in increasing order and never reuse them.
 
 GHCR packages start private by default; maintainers must ensure the package
 is public to allow anonymous pulls. The repository's visibility is separate.
 APT versions are intentionally not pinned; rebuilds of the same commit can
 differ. Use image digests for exact image references.
+
+### Attach sample PDFs
+
+For a multi-platform release, download the two Build-only artifacts
+from the successful workflow run triggered by that exact release tag
+(not a PR, main push, manual run, or the Dev Container artifacts).
+Attach both engines' PDFs for each architecture. Keep the original bytes
+and rename only the release assets to
+`docker-latex-ja-ENGINE-ARCH-vMAJOR.MINOR.PATCH.pdf`.
+For releases through v0.4.0, the existing amd64-only convention is
+`docker-latex-ja-ENGINE-vMAJOR.MINOR.PATCH.pdf`.
+Download the artifacts before their 30-day retention period expires.
+
+After verifying the tag, run ID, commit and successful conclusion,
+use the authenticated GitHub CLI from this repository. Set `tag` and
+`run_id` to the new release tag and its successful run ID:
+
+```sh
+work="$(mktemp -d)"
+for arch in amd64 arm64; do
+  gh run download "$run_id" --name "latex-ja-samples-$arch" --dir "$work/$arch"
+  for engine in lualatex uplatex; do
+    cp "$work/$arch/$engine.pdf" "$work/docker-latex-ja-$engine-$arch-$tag.pdf"
+  done
+done
+gh release upload "$tag" "$work"/docker-latex-ja-*.pdf
+```
+
+Alternatively attach the four renamed files when creating the Release
+in the editor. Confirm all published files can be downloaded and match
+the original bytes:
+
+```sh
+gh release download "$tag" --pattern "docker-latex-ja-*.pdf" --dir "$work/verified"
+for arch in amd64 arm64; do
+  for engine in lualatex uplatex; do
+    cmp "$work/$arch/$engine.pdf" "$work/verified/docker-latex-ja-$engine-$arch-$tag.pdf"
+  done
+done
+rm -rf -- "$work"
+```
+
+Do not replace existing assets or regenerate PDFs to fill a missing
+artifact; investigate any mismatch before proceeding.
 
 ## Licensing
 

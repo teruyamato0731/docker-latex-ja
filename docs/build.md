@@ -2,12 +2,18 @@
 
 [Back to README](../README.md)
 
-Use the build-only image for one-shot PDF generation or CI. All examples
-use v0.2.0; see [Releases](https://github.com/teruyamato0731/docker-latex-ja/releases)
-for availability. v0.2.0 is amd64-only; the upcoming v0.3.0 release is
-planned to support amd64 and arm64 with the same tag and commands.
+Use the build-only image for one-shot PDF generation or CI. Examples use
+v0.4.0; see [Releases](https://github.com/teruyamato0731/docker-latex-ja/releases)
+for availability.
 
 ## Docker
+
+Published multi-platform tags select the native Linux image automatically
+on amd64 and arm64 hosts, including Docker Desktop on Apple Silicon.
+No QEMU setup or explicit platform flag is needed for those tags.
+The v0.4.0 examples in this guide are amd64-only: on Apple Silicon,
+use emulation (for example, add `--platform linux/amd64` to `docker run`)
+or select a later multi-platform release when available.
 
 From the document root:
 
@@ -15,7 +21,7 @@ From the document root:
 docker run --rm --network none \
   --user "$(id -u):$(id -g)" \
   --volume "$PWD:/work" \
-  ghcr.io/teruyamato0731/latex-ja:0.2.0
+  ghcr.io/teruyamato0731/latex-ja:0.4.0
 ```
 
 The default working directory is `/work` and the default command is
@@ -60,52 +66,70 @@ Both examples produce `build/main.pdf`. The image is not a full
 `texlive-full` installation; other engines and packages are outside the
 tested contract.
 
-## GitHub Actions
+## Japanese fonts
 
-For a document project using either configuration above, create
-`.github/workflows/pdf.yml`:
+Both sample documents use Harano Aji fonts, provided by TeX Live's Japanese
+language packages. The image also retains IPAex and Noto CJK fonts for
+existing documents. Font selection belongs to the document; the image does
+not override the system font maps.
 
-```yaml
-name: Build PDF
+For LuaLaTeX, select the Japanese fonts in the preamble:
 
-on:
-  push:
-  pull_request:
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
-jobs:
-  build:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Build PDF
-        run: |
-          docker run --rm --network none \
-            --user "$(id -u):$(id -g)" \
-            --volume "$PWD:/work" \
-            ghcr.io/teruyamato0731/latex-ja:0.2.0
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: document
-          path: build/main.pdf
-          if-no-files-found: error
+```latex
+\usepackage[haranoaji,no-math]{luatexja-preset}
 ```
 
-Adjust the artifact path if your document uses a different output filename.
-No TeX Live setup or registry authentication is needed for the public image.
+For upLaTeX, the sample uses document-local font selection with:
+
+```latex
+\usepackage[haranoaji]{pxchfon}
+```
+
+For an existing upLaTeX template that does not specify a conflicting font
+map, an alternative is to select the map in `.latexmkrc` without editing
+the TeX source:
+
+```perl
+$dvipdf = 'dvipdfmx %O -f uptex-haranoaji.map -o %D %S';
+```
+
+These are alternative ways to select the Japanese fonts for upLaTeX.
+When using the map option, omit the pxchfon font selection. The sample
+keeps pxchfon so font selection travels with the TeX source.
+
+## PDF inspection
+
+Starting with v0.4.0, both image variants include Poppler tools and Japanese mapping data
+(`poppler-utils` and `poppler-data`). No Poppler installation is needed on
+the Docker or CI host. Run the tools inside a Dev Container, in the
+Composite Action's `run` input, or through Docker as shown below.
+
+```sh
+pdffonts build/main.pdf
+pdftotext build/main.pdf -
+pdfinfo build/main.pdf
+```
+
+For example, from the document root on the host, use the release image:
+
+```sh
+docker run --rm --network none \
+  --user "$(id -u):$(id -g)" \
+  --volume "$PWD:/work" \
+  ghcr.io/teruyamato0731/latex-ja:0.4.0 pdffonts build/main.pdf
+```
+
+The `emb` column of `pdffonts` should be `yes` for
+every listed font. The sample tests also check both Harano Aji font
+families and representative Japanese text extraction.
+
+For GitHub Actions, see the [GitHub Action guide](action.md).
 
 ## Other commands
 
 ```sh
-docker run --rm ghcr.io/teruyamato0731/latex-ja:0.2.0 lualatex --version
-docker run --rm ghcr.io/teruyamato0731/latex-ja:0.2.0 uplatex --version
+docker run --rm ghcr.io/teruyamato0731/latex-ja:0.4.0 lualatex --version
+docker run --rm ghcr.io/teruyamato0731/latex-ja:0.4.0 uplatex --version
 ```
 
 Pin an image digest for stricter environment reproducibility. APT package
