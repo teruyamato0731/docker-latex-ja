@@ -59,6 +59,43 @@ Both examples produce `build/main.pdf`. The image is not a full
 `texlive-full` installation; other engines and packages are outside the
 tested contract.
 
+## Japanese fonts
+
+Both sample documents use Harano Aji fonts, provided by TeX Live's Japanese
+language packages. The image also retains IPAex and Noto CJK fonts for
+existing documents. Font selection belongs to the document; the image does
+not override the system font maps.
+
+For LuaLaTeX, select the Japanese fonts in the preamble:
+
+```latex
+\usepackage[haranoaji,no-math]{luatexja-preset}
+```
+
+For upLaTeX, select them with:
+
+```latex
+\usepackage[haranoaji]{pxchfon}
+```
+
+For an existing upLaTeX template that does not specify a conflicting font
+map, an alternative is to select the map in `.latexmkrc` without editing
+the TeX source:
+
+```perl
+$dvipdf = 'dvipdfmx %O -f uptex-haranoaji.map -o %D %S';
+```
+
+These are alternative ways to select the Japanese fonts for upLaTeX.
+Check the resulting PDF on the host with Poppler's `pdffonts`:
+
+```sh
+pdffonts build/main.pdf
+```
+
+The `emb` column should be `yes` for every listed font. The sample tests
+check embedding and the presence of both Harano Aji Mincho and Gothic.
+
 For GitHub Actions, see the [GitHub Action guide](action.md).
 
 ## Other commands

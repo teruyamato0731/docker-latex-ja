@@ -41,7 +41,8 @@ ownership manually.
 ## Host-side tests
 
 Run the following from the repository root on a Linux Docker host,
-not inside the development container:
+not inside the development container. Install Poppler's `pdffonts`
+(`poppler-utils` on Ubuntu) on the host before running the smoke tests:
 
 ```sh
 docker build --pull -t latex-ja:dev .
@@ -55,7 +56,10 @@ bash tests/devcontainer-smoke.sh latex-ja:devcontainer-local
 
 Both scripts accept an optional second argument for the PDF output directory.
 Tests use fresh temporary workspaces and verify PDF and bibliography
-generation, references and glyphs. The build-only smoke tests run offline.
+generation, references and glyphs, as well as embedding of all listed PDF
+fonts and the presence of Harano Aji Mincho and Gothic. The build-only
+smoke tests run offline. CI uses the host's `pdffonts` or installs
+`poppler-utils` if it is missing; the image dependencies are unchanged.
 The Dev Container test also checks user identity, UID/GID, permissions,
 locale, sudo, Git, cache generation and latexindent formatting.
 

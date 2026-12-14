@@ -10,4 +10,29 @@ if grep -Ei 'undefined (references|citations)|Citation .* undefined|Reference .*
     echo "Unresolved references or missing glyphs: $engine" >&2
     exit 1
 fi
+# pdffonts has variable-width type names (e.g. CID Type 0C).
+# Count fields from the end: emb, sub, uni, object number, generation.
+fonts="$(LC_ALL=C pdffonts "$out/main.pdf")"
+printf '%s\n' "$fonts"
+if ! awk '
+    NR > 2 && NF {
+        count++
+        if ($(NF-4) != "yes") {
+            print "Font not embedded: " $1 > "/dev/stderr"
+            failed = 1
+        }
+        if ($1 ~ /HaranoAjiMincho/) mincho = 1
+        if ($1 ~ /HaranoAjiGothic/) gothic = 1
+    }
+    END {
+        if (!count || !mincho || !gothic) {
+            print "Expected embedded Harano Aji Mincho and Gothic fonts" > "/dev/stderr"
+            failed = 1
+        }
+        exit failed
+    }
+' <<< "$fonts"; then
+    echo "Font verification failed: $engine" >&2
+    exit 1
+fi
 echo "Passed: $engine"

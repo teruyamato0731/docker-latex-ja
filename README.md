@@ -14,10 +14,10 @@ Use the same project `.latexmkrc` across these environments and native TeX Live.
 
 - Ubuntu 26.04 LTS and APT-managed TeX Live
 - LuaLaTeX (LuaTeX-ja) and upLaTeX (dvipdfmx)
-- latexmk, Biber, BibTeX, upBibTeX, Noto CJK and IPAex fonts
+- latexmk, Biber, BibTeX, upBibTeX, Harano Aji, Noto CJK and IPAex fonts
 - Composite GitHub Action for running LaTeX commands
 - Optional Dev Container with Git, sudo, latexindent and LaTeX Workshop configuration
-- CI smoke tests for both engines; [sample PDFs in workflow artifacts](https://github.com/teruyamato0731/docker-latex-ja/actions/workflows/ci.yml)
+- CI smoke tests for both engines, including PDF font embedding; [sample PDFs in workflow artifacts](https://github.com/teruyamato0731/docker-latex-ja/actions/workflows/ci.yml)
 
 Currently supports `linux/amd64`. This is not a full `texlive-full` installation.
 

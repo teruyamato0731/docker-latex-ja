@@ -46,6 +46,13 @@ jobs:
 
           grep -Fx "    default: ghcr.io/teruyamato0731/latex-ja:${GITHUB_REF_NAME#v}" action.yml
 
+      - name: Ensure PDF inspection tools are available
+        run: |
+          if ! command -v pdffonts >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends poppler-utils
+          fi
+
       - name: Set up Docker Engine
         uses: docker/setup-docker-action@v5
         with:
@@ -119,6 +126,7 @@ jobs:
           working-directory: ${{ steps.action-smoke.outputs.directory }}/uplatex
           run: |
             uplatex --version
+            kpsewhich uptex-haranoaji.map
             latexmk -Werror main.tex
 
       - name: Verify Action PDF
