@@ -128,6 +128,8 @@ jobs:
         run: |
           test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$TEST_IMAGE")" = "linux/$ARCH"
           docker image inspect --format 'Image {{.Os}}/{{.Architecture}} {{.Id}} size={{.Size}} bytes' "$TEST_IMAGE"
+          docker image inspect --platform "linux/$ARCH" --format '{{json .Descriptor}}' "$TEST_IMAGE" |
+            jq -e 'select(.mediaType == "application/vnd.oci.image.manifest.v1+json" or .mediaType == "application/vnd.docker.distribution.manifest.v2+json") | select(.digest | test("^sha256:[a-f0-9]{64}$"))'
           bash tests/smoke.sh "$TEST_IMAGE" "$RUNNER_TEMP/latex-ja-samples"
 
       - name: Prepare Action smoke test
@@ -206,6 +208,8 @@ jobs:
         run: |
           test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$DEV_TEST_IMAGE")" = "linux/$ARCH"
           docker image inspect --format 'Image {{.Os}}/{{.Architecture}} {{.Id}} size={{.Size}} bytes' "$DEV_TEST_IMAGE"
+          docker image inspect --platform "linux/$ARCH" --format '{{json .Descriptor}}' "$DEV_TEST_IMAGE" |
+            jq -e 'select(.mediaType == "application/vnd.oci.image.manifest.v1+json" or .mediaType == "application/vnd.docker.distribution.manifest.v2+json") | select(.digest | test("^sha256:[a-f0-9]{64}$"))'
           bash tests/devcontainer-smoke.sh "$DEV_TEST_IMAGE" "$RUNNER_TEMP/latex-ja-devcontainer-samples"
 
       - name: Upload Dev Container sample PDFs

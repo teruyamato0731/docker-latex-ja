@@ -23,19 +23,25 @@ rm -f "$out/digests.json"
 prefix="staging-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$ARCH"
 
 push_image() {
-    local image="$1" tag="$2" log="$3" digest config raw
+    local image="$1" tag="$2" log="$3" digest local_digest raw
     test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" = "linux/$ARCH"
-    config="$(docker image inspect --format '{{.Id}}' "$image")"
-    [[ "$config" =~ ^sha256:[a-f0-9]{64}$ ]]
+    # With the containerd store, platform-specific inspect returns the
+    # selected manifest digest, not the classic store's config digest.
+    local_digest="$(docker image inspect --platform "linux/$ARCH" --format '{{.Id}}' "$image")"
+    [[ "$local_digest" =~ ^sha256:[a-f0-9]{64}$ ]]
     docker image tag "$image" "$IMAGE:$tag"
     # Push exactly the tested local platform, not the UID-adjusted derivative.
     docker image push --platform "linux/$ARCH" "$IMAGE:$tag" | tee "$log" >&2
     digest="$(sed -nE 's/.*digest: (sha256:[a-f0-9]{64}) size: .*/\1/p' "$log")"
     [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
-    # Read back by immutable manifest digest; check the tested local config ID.
+    # The platform push must preserve the tested manifest exactly.
+    if [[ "$digest" != "$local_digest" ]]; then
+        echo "Pushed digest differs from tested manifest: $digest != $local_digest" >&2
+        return 1
+    fi
     raw="$(docker buildx imagetools inspect --raw "$IMAGE@$digest")"
-    jq -e --arg config "$config" '
-        .schemaVersion == 2 and .config.digest == $config
+    jq -e '
+        .schemaVersion == 2 and (.config.digest | test("^sha256:[a-f0-9]{64}$"))
         and (.layers | type == "array") and (has("manifests") | not)
     ' <<< "$raw" >/dev/null
     printf '%s\n' "$digest"
