@@ -1,48 +1,134 @@
-name: Verify isolated published indexes
+name: Build and test images
+
 on:
+  pull_request:
+    paths-ignore:
+      - README.md
+      - "docs/**"
+      - LICENSE
   push:
-    branches: [study/digest-exporters-pr10]
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
-  packages: read
+
+env:
+  IMAGE: ghcr.io/teruyamato0731/latex-ja
+
 jobs:
-  registry:
+  metadata:
     runs-on: ubuntu-26.04
-    env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      PACKAGE: teruyamato0731/latex-ja-pr10-digest-study
-      TAG: sha-0b86da0f0899713a8ca11902293bc50788b024b4
+    outputs:
+      tags: ${{ steps.meta.outputs.tags }}
+      labels: ${{ steps.meta.outputs.labels }}
+      dev_tags: ${{ steps.dev-meta.outputs.tags }}
+      dev_labels: ${{ steps.dev-meta.outputs.labels }}
     steps:
-      - name: Inspect tags, index digests and compressed blob sizes
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Validate release
+        if: github.event_name == 'push' && github.ref_type == 'tag'
         run: |
-          set -euo pipefail
-          token="$(curl -fsS -u "$GITHUB_ACTOR:$GH_TOKEN" "https://ghcr.io/token?service=ghcr.io&scope=repository:$PACKAGE:pull" | jq -er '.token')"
-          echo "::add-mask::$token"
-          accept='application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json'
-          base="https://ghcr.io/v2/$PACKAGE"
-          get() { curl -fsS -H "Authorization: Bearer $token" -H "Accept: $accept" "$base/$1"; }
-          get tags/list | tee "$RUNNER_TEMP/tags.json"
-          jq -e --arg tag "$TAG" '(.tags | sort) == ([$tag, ($tag+"-devcontainer")] | sort)' "$RUNNER_TEMP/tags.json"
-          cd "$RUNNER_TEMP"
-          for variant in build dev; do
-            if [[ "$variant" == build ]]; then ref="$TAG"; else ref="$TAG-devcontainer"; fi
-            get "manifests/$ref" > "$variant-index.json"
-            echo "$variant index sha256:$(sha256sum "$variant-index.json" | cut -d' ' -f1)"
-            jq -c '.manifests[] | {digest,platform}' "$variant-index.json"
-            for arch in amd64 arm64; do
-              digest="$(jq -er --arg arch "$arch" '.manifests[] | select(.platform.os=="linux" and .platform.architecture==$arch) | .digest' "$variant-index.json")"
-              case "$variant-$arch" in
-                build-amd64) expected=sha256:02fb7fb1aca50cc6174b24405e191483e2fb4e71ece6defc09ed0070b10f47fe ;;
-                dev-amd64) expected=sha256:20a0f32db22ed2eda90c2680e8ea62e6e658ce9161020f43bdff78b7df1ad76f ;;
-                build-arm64) expected=sha256:bd3ce71df3e570fa0c2645b5a30972945ef10055285991b312ed057e2fbb711f ;;
-                dev-arm64) expected=sha256:94c13269001893e2632714de0d62c6dcf67e9fe9dd77ee49b077bffa6c5f0ffd ;;
-              esac
-              test "$digest" = "$expected"
-              get "manifests/$digest" > "$variant-$arch.json"
-              test "sha256:$(sha256sum "$variant-$arch.json" | cut -d' ' -f1)" = "$digest"
-              echo "$variant-$arch compressed blob bytes: $(jq '[.config.size, .layers[].size] | add' "$variant-$arch.json")"
-            done
-          done
-          for arch in amd64 arm64; do
-            echo "$arch unique compressed blobs across both variants: $(jq -s '[.[] | .config, .layers[]] | unique_by(.digest) | map(.size) | add' "build-$arch.json" "dev-$arch.json")"
-          done
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo 'Expected a release tag vMAJOR.MINOR.PATCH' >&2
+            exit 1
+          fi
+
+          grep -Fx "    default: ghcr.io/teruyamato0731/latex-ja:${GITHUB_REF_NAME#v}" action.yml
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: latest=auto
+          tags: |
+            type=sha,format=long,enable=${{ github.ref_type != 'tag' }}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+          labels: |
+            org.opencontainers.image.title=latex-ja
+            org.opencontainers.image.description=Japanese LaTeX build environment with LuaLaTeX, upLaTeX and latexmk
+
+      - name: Extract Dev Container metadata
+        id: dev-meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: latest=false
+          tags: |
+            type=sha,format=long,suffix=-devcontainer,enable=${{ github.ref_type != 'tag' }}
+            type=semver,pattern={{version}},suffix=-devcontainer
+            type=semver,pattern={{major}}.{{minor}},suffix=-devcontainer
+            type=raw,value=devcontainer,enable=${{ github.ref_type == 'tag' }}
+          labels: |
+            org.opencontainers.image.title=latex-ja (Dev Container)
+            org.opencontainers.image.description=Japanese LaTeX development environment with VS Code Dev Container metadata
+
+      - name: Test publication script
+        run: bash tests/publish-indexes.sh
+
+  build-local:
+    if: github.event_name != 'push'
+    uses: ./.github/workflows/build.yml
+    needs: metadata
+    permissions:
+      contents: read
+    with:
+      publish: false
+      image: ghcr.io/teruyamato0731/latex-ja
+      labels: ${{ needs.metadata.outputs.labels }}
+      dev_labels: ${{ needs.metadata.outputs.dev_labels }}
+
+  build-registry:
+    if: github.event_name == 'push' && github.repository == 'teruyamato0731/docker-latex-ja' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    uses: ./.github/workflows/build.yml
+    needs: metadata
+    permissions:
+      contents: read
+      packages: write
+    with:
+      publish: true
+      image: ghcr.io/teruyamato0731/latex-ja
+      labels: ${{ needs.metadata.outputs.labels }}
+      dev_labels: ${{ needs.metadata.outputs.dev_labels }}
+
+  publish:
+    needs: [metadata, build-registry]
+    if: github.event_name == 'push' && github.repository == 'teruyamato0731/docker-latex-ja' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: image-digests-*
+          path: ${{ runner.temp }}/image-digests
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish and verify image indexes
+        env:
+          TAGS: ${{ needs.metadata.outputs.tags }}
+          DEV_TAGS: ${{ needs.metadata.outputs.dev_tags }}
+        run: bash scripts/publish-indexes.sh "$RUNNER_TEMP/image-digests"

@@ -117,23 +117,34 @@ Use a lightweight always-running required check if needed.
 
 ### Docker Engine and image store
 
-CI uses the [Docker driver](https://docs.docker.com/build/builders/drivers/docker/)
-with the [containerd image store](https://docs.docker.com/engine/storage/containerd/).
-The official setup-docker Action enables the containerd snapshotter; the
-setup-buildx Action selects the Docker Engine's integrated BuildKit.
-The workflow verifies both settings before building. This also supports
-the [GitHub Actions cache backend](https://docs.docker.com/build/cache/backends/gha/).
+CI uses the [containerd image store](https://docs.docker.com/engine/storage/containerd/)
+on both native runners. PR and manual builds retain the
+[Docker driver](https://docs.docker.com/build/builders/drivers/docker/)
+and local image loading. Main and release pushes use the
+[docker-container driver](https://docs.docker.com/build/builders/drivers/docker-container/)
+because Buildx does not implement push-by-digest with the Docker driver,
+even with the containerd image store.
 
-Both build targets are tagged directly in the local image store by the
-Docker driver, without an explicit Docker tar export/load. Smoke tests
-and publication use these local images as before. Provenance and SBOM
-attestations are explicitly disabled to preserve the existing publication
-format rather than introducing an attestation index as a side effect of
-changing the image store.
+Both modes share the same [native build workflow](../.github/workflows/build.yml)
+and smoke tests, but have separate caller jobs and permissions. PR and manual
+jobs have only contents read permission; only main and stable tag pushes in
+the upstream repository can write packages. The reusable workflow also
+checks the publication context before logging in to GHCR.
+
+The publication builds use the official [image exporter](https://docs.docker.com/build/exporters/image-registry/)
+with push-by-digest and name-canonical enabled. The build-push-action digest
+output identifies the exported manifest. Each image is pulled by this
+digest and tagged locally for the existing smoke tests. No second build,
+Docker push log parsing, experimental image descriptor field or remote
+staging tag is needed. Provenance and SBOM attestations remain disabled so
+each native build produces a single-platform manifest.
 
 This configuration applies only to CI; users and maintainers do not need
-to change their local Docker Engine settings. Compare total job time,
-including Docker setup, cache transfer and tests, to evaluate the benefit.
+to change their local Docker Engine settings. Registry mode can incur
+additional transfer (build export and digest pull) and BuildKit setup
+time; local PR builds do not need this transfer. The two drivers may have
+different cache hit rates; compare measured runs rather than assuming
+identical performance.
 
 ### Build cache
 
@@ -173,27 +184,32 @@ Download the desired artifact from the workflow run page or use
 `gh run download RUN_ID --name latex-ja-samples-arm64`.
 The earlier workflows through v0.4.0 used unsuffixed artifact names.
 
-Only main pushes and stable version tag pushes publish to GHCR. Each matrix
-job pushes its two locally tested platform images (not the UID/GID-adjusted
-Dev Container derivative) to staging tags containing the run ID, run
-attempt and architecture. It records their immutable manifest digests,
-public tag sets and workflow identity in a per-architecture artifact.
-After both jobs succeed, the publish job validates both records, verifies
-the source manifests and previews both indexes before writing public tags.
-It creates indexes from the immutable digests without rebuilding, then
-checks that every published tag contains exactly the two expected Linux
-platforms and their digests.
+Only main pushes and stable version tag pushes in the upstream repository
+push images to GHCR. Each native job exports two single-platform manifests
+by digest (without remote staging tags), pulls those exact manifests,
+and runs the existing tests. After both image variants pass, it uploads
+one `image-digests-ARCH` artifact containing two digest files, `build`
+and `dev`. Artifact names are unique to the architecture within the run.
+The metadata job generates the public tag sets once using
+docker/metadata-action. After both native jobs succeed, the publication
+job downloads the digest artifacts from that same run, previews both
+indexes and verifies their two platform/digest pairs before creating any
+public tags. It verifies every resulting tag against those pairs.
 
-A failed architecture may leave staging images but cannot start the index
-job. Staging tags are not user-facing and are not automatically removed.
-A failed-job rerun can reuse the successful architecture's record from an
-earlier attempt in the same run; a rebuilt architecture overwrites its
-record and uses a new staging tag. A publish-only retry reuses the records.
-Do not rerun older releases after a newer release or reuse stable version
-tags: floating aliases can move backwards, and rebuilding can change
-unpinned APT dependencies. Publish one stable version at a time. The two
-indexes and their aliases cannot be updated atomically; a partial registry
-failure requires inspection and retry before announcing a release.
+A failed build or test may leave an untagged manifest in GHCR but cannot
+start the final index job. In a public package, even a not-yet-tagged
+manifest may be pullable by digest. Do not treat testing as a confidentiality
+boundary. Do not indiscriminately delete untagged manifests: published
+indexes may reference them.
+
+A failed-job rerun can reuse the successful architecture's artifact
+from an earlier attempt in the same run; a rebuilt architecture overwrites
+its own artifact only after testing succeeds. A publish-only retry reuses
+the artifacts. Do not rerun older releases after a newer release or reuse
+stable version tags: floating aliases can move backwards, and rebuilding
+can change unpinned APT dependencies. Publish one stable version at a time.
+The two indexes and their aliases cannot be updated atomically; a partial
+registry failure requires inspection and retry before announcing a release.
 
 Main pushes produce `sha-<full-commit-sha>` and
 `sha-<full-commit-sha>-devcontainer`. Stable tags produce the release,
@@ -210,8 +226,9 @@ release tag (replace the version with the new release):
 ```sh
 git switch main
 git pull --ff-only
-git tag -a v0.4.0 -m "Release v0.4.0"
-git push origin v0.4.0
+tag=vMAJOR.MINOR.PATCH  # Replace with the new release version.
+git tag -a "$tag" -m "Release $tag"
+git push origin "$tag"
 ```
 
 Verify the tag workflow and both published indexes (including native pulls
