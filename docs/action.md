@@ -4,9 +4,9 @@
 
 The Composite Action runs commands in the build-only Docker image on a
 Linux runner with Docker and Bash. It is available starting with v0.3.0.
-The current development branch tests the Action on native amd64 and arm64
-runners; use a published multi-platform image for native ARM64 builds
-when available. The pinned v0.4.0 examples below use amd64-only images.
+Starting with v0.5.0, the default image supports native `linux/amd64` and
+`linux/arm64`, and CI tests the Action on both architectures. Docker selects
+the platform automatically. Releases through v0.4.0 use amd64-only images.
 By default it runs `latexmk`; configure the TeX engine, entry point and
 output directory in the project's [`.latexmkrc`](build.md#latexmk-configuration).
 
@@ -33,7 +33,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: teruyamato0731/docker-latex-ja@v0.4.0
+      - uses: teruyamato0731/docker-latex-ja@v0.5.0
 
       - uses: actions/upload-artifact@v7
         with:
@@ -42,6 +42,7 @@ jobs:
           if-no-files-found: error
 ```
 
+Use `ubuntu-26.04-arm` instead of `ubuntu-26.04` for a native ARM64 runner.
 Adjust the artifact path to match the document configuration. The Action
 does not upload artifacts or require registry authentication for the
 public image.
@@ -50,7 +51,7 @@ public image.
 
 | Input | Default | Description |
 | --- | --- | --- |
-| `image` | `ghcr.io/teruyamato0731/latex-ja:0.4.0` | Build-only Docker image (tag or digest) |
+| `image` | `ghcr.io/teruyamato0731/latex-ja:0.5.0` | Build-only Docker image (tag or digest) |
 | `working-directory` | `.` | Existing directory relative to the checked-out workspace |
 | `run` | `latexmk` | Nonempty Bash script executed inside the container |
 
@@ -62,7 +63,7 @@ status determines the step result. The Action has no outputs.
 ## Custom commands
 
 ```yaml
-- uses: teruyamato0731/docker-latex-ja@v0.4.0
+- uses: teruyamato0731/docker-latex-ja@v0.5.0
   with:
     working-directory: docs/thesis
     run: latexmk -Werror main.tex
@@ -71,7 +72,7 @@ status determines the step result. The Action has no outputs.
 Multiple commands use normal Bash syntax:
 
 ```yaml
-- uses: teruyamato0731/docker-latex-ja@v0.4.0
+- uses: teruyamato0731/docker-latex-ja@v0.5.0
   with:
     run: |
       lualatex --version
@@ -94,7 +95,7 @@ The default image is pinned to the Action's release. To follow the
 newest stable image instead, explicitly use:
 
 ```yaml
-- uses: teruyamato0731/docker-latex-ja@v0.4.0
+- uses: teruyamato0731/docker-latex-ja@v0.5.0
   with:
     image: ghcr.io/teruyamato0731/latex-ja:latest
 ```
@@ -114,7 +115,7 @@ Linux Docker runner:
     docker run --rm --network none \
       --user "$(id -u):$(id -g)" \
       --volume "$GITHUB_WORKSPACE:/work" \
-      ghcr.io/teruyamato0731/latex-ja:0.4.0
+      ghcr.io/teruyamato0731/latex-ja:0.5.0
 ```
 
 See the [build guide](build.md) for details.

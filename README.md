@@ -20,9 +20,9 @@ Use the same project `.latexmkrc` across these environments and native TeX Live.
 - Optional Dev Container with Git, sudo, latexindent and LaTeX Workshop configuration
 - CI smoke tests for both engines, including PDF font embedding and Japanese text extraction; [sample PDFs in workflow artifacts](https://github.com/teruyamato0731/docker-latex-ja/actions/workflows/ci.yml)
 
-The current development branch targets native `linux/amd64` and `linux/arm64`
-for both image variants. Released images through v0.4.0 are amd64-only;
-native ARM64 release images require a subsequent multi-platform release.
+Starting with v0.5.0, both image variants support native `linux/amd64` and
+`linux/arm64`, including Docker Desktop on Apple Silicon. Releases through
+v0.4.0 are amd64-only.
 This is not a full `texlive-full` installation.
 
 [Sample PDFs in Releases](https://github.com/teruyamato0731/docker-latex-ja/releases)
@@ -38,13 +38,13 @@ From a document project containing `.latexmkrc`:
 docker run --rm \
   --user "$(id -u):$(id -g)" \
   --volume "$PWD:/work" \
-  ghcr.io/teruyamato0731/latex-ja:0.4.0
+  ghcr.io/teruyamato0731/latex-ja:0.5.0
 ```
 
 The default command is `latexmk`. Output is written to the mounted project.
 See the [build guide](docs/build.md) for LuaLaTeX/upLaTeX configurations
-and Apple Silicon usage. Docker selects the native platform automatically
-when using a published multi-platform tag; the v0.4.0 example is amd64-only.
+and Apple Silicon usage. Docker automatically selects the native platform
+from the multi-platform image.
 
 ### GitHub Actions
 
@@ -53,7 +53,7 @@ Use the Composite Action on a Linux Docker runner:
 ```yaml
 steps:
   - uses: actions/checkout@v7
-  - uses: teruyamato0731/docker-latex-ja@v0.4.0
+  - uses: teruyamato0731/docker-latex-ja@v0.5.0
   - uses: actions/upload-artifact@v7
     with:
       name: document
@@ -71,7 +71,7 @@ Create `.devcontainer/devcontainer.json`:
 ```json
 {
   "name": "Japanese LaTeX",
-  "image": "ghcr.io/teruyamato0731/latex-ja:0.4.0-devcontainer"
+  "image": "ghcr.io/teruyamato0731/latex-ja:0.5.0-devcontainer"
 }
 ```
 
@@ -83,12 +83,12 @@ and run **Dev Containers: Reopen in Container**. See the
 
 | | Build-only | Dev Container |
 | --- | --- | --- |
-| Specific release | `0.4.0` | `0.4.0-devcontainer` |
-| Minor series | `0.4` | `0.4-devcontainer` |
+| Specific release | `0.5.0` | `0.5.0-devcontainer` |
+| Minor series | `0.5` | `0.5-devcontainer` |
 | Latest stable | `latest` | `devcontainer` |
 
 The Dev Container variant starts with v0.2.0 and the Action with v0.3.0.
-The versioned examples above use v0.4.0; see [Releases](https://github.com/teruyamato0731/docker-latex-ja/releases).
+The versioned examples above use v0.5.0; see [Releases](https://github.com/teruyamato0731/docker-latex-ja/releases).
 Use a specific release or image digest to avoid unexpected image updates,
 or choose `latest` / `devcontainer` to track stable releases.
 

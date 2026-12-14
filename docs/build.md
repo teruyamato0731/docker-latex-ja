@@ -3,17 +3,17 @@
 [Back to README](../README.md)
 
 Use the build-only image for one-shot PDF generation or CI. Examples use
-v0.4.0; see [Releases](https://github.com/teruyamato0731/docker-latex-ja/releases)
+v0.5.0; see [Releases](https://github.com/teruyamato0731/docker-latex-ja/releases)
 for availability.
 
 ## Docker
 
-Published multi-platform tags select the native Linux image automatically
-on amd64 and arm64 hosts, including Docker Desktop on Apple Silicon.
-No QEMU setup or explicit platform flag is needed for those tags.
-The v0.4.0 examples in this guide are amd64-only: on Apple Silicon,
-use emulation (for example, add `--platform linux/amd64` to `docker run`)
-or select a later multi-platform release when available.
+Starting with v0.5.0, both image variants are multi-platform images for
+`linux/amd64` and `linux/arm64`. Docker selects the native Linux image
+on either architecture, including Docker Desktop on Apple Silicon.
+No QEMU setup or explicit platform flag is needed for these tags.
+Releases through v0.4.0 are amd64-only and require emulation on ARM hosts
+(for example, add `--platform linux/amd64` to `docker run`).
 
 From the document root:
 
@@ -21,7 +21,7 @@ From the document root:
 docker run --rm --network none \
   --user "$(id -u):$(id -g)" \
   --volume "$PWD:/work" \
-  ghcr.io/teruyamato0731/latex-ja:0.4.0
+  ghcr.io/teruyamato0731/latex-ja:0.5.0
 ```
 
 The default working directory is `/work` and the default command is
@@ -116,7 +116,7 @@ For example, from the document root on the host, use the release image:
 docker run --rm --network none \
   --user "$(id -u):$(id -g)" \
   --volume "$PWD:/work" \
-  ghcr.io/teruyamato0731/latex-ja:0.4.0 pdffonts build/main.pdf
+  ghcr.io/teruyamato0731/latex-ja:0.5.0 pdffonts build/main.pdf
 ```
 
 The `emb` column of `pdffonts` should be `yes` for
@@ -128,8 +128,8 @@ For GitHub Actions, see the [GitHub Action guide](action.md).
 ## Other commands
 
 ```sh
-docker run --rm ghcr.io/teruyamato0731/latex-ja:0.4.0 lualatex --version
-docker run --rm ghcr.io/teruyamato0731/latex-ja:0.4.0 uplatex --version
+docker run --rm ghcr.io/teruyamato0731/latex-ja:0.5.0 lualatex --version
+docker run --rm ghcr.io/teruyamato0731/latex-ja:0.5.0 uplatex --version
 ```
 
 Pin an image digest for stricter environment reproducibility. APT package

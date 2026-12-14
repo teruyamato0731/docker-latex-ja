@@ -214,7 +214,8 @@ registry failure requires inspection and retry before announcing a release.
 Main pushes produce `sha-<full-commit-sha>` and
 `sha-<full-commit-sha>-devcontainer`. Stable tags produce the release,
 minor series and latest tags listed in the [README](../README.md#image-tags).
-Existing releases through v0.4.0 remain amd64-only. Registry publication
+Starting with v0.5.0, both image variants support native amd64 and arm64.
+Releases through v0.4.0 remain amd64-only. Registry publication
 is not exercised by PR workflows; Mac VS Code GUI integration is not
 covered by native Linux CI.
 
@@ -242,7 +243,7 @@ differ. Use image digests for exact image references.
 
 ### Attach sample PDFs
 
-For a multi-platform release, download the two Build-only artifacts
+Starting with v0.5.0, download the two Build-only artifacts
 from the successful workflow run triggered by that exact release tag
 (not a PR, main push, manual run, or the Dev Container artifacts).
 Attach both engines' PDFs for each architecture. Keep the original bytes

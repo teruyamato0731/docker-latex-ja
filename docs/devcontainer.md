@@ -11,19 +11,18 @@ stored in the user's home directory for the lifetime of the container.
 
 Prerequisites: Docker, VS Code, and the
 [Dev Containers extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers)
-on the host. Both image variants are tested on native amd64 and arm64
-Linux runners on the current development branch. For Apple Silicon,
-use Docker Desktop and a published multi-platform release when available;
+on the host. Starting with v0.5.0, the Dev Container image supports native
+`linux/amd64` and `linux/arm64`. On Apple Silicon, use Docker Desktop;
 Docker selects the arm64 image automatically. Releases through v0.4.0
 are amd64-only and require emulation on ARM hosts (for example, add
-`"runArgs": ["--platform", "linux/amd64"]` to the configuration below).
+`"runArgs": ["--platform", "linux/amd64"]` to an older configuration).
 
 Create `.devcontainer/devcontainer.json` in your document repository:
 
 ```json
 {
   "name": "Japanese LaTeX",
-  "image": "ghcr.io/teruyamato0731/latex-ja:0.4.0-devcontainer"
+  "image": "ghcr.io/teruyamato0731/latex-ja:0.5.0-devcontainer"
 }
 ```
 
@@ -65,7 +64,7 @@ missing, explicitly include the following settings in your
 ```json
 {
   "name": "Japanese LaTeX",
-  "image": "ghcr.io/teruyamato0731/latex-ja:0.4.0-devcontainer",
+  "image": "ghcr.io/teruyamato0731/latex-ja:0.5.0-devcontainer",
   "customizations": {
     "vscode": {
       "extensions": ["James-Yu.latex-workshop"],
