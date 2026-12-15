@@ -39,7 +39,6 @@ jobs:
       USE_BUILD_CACHE: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
       ARCH: ${{ matrix.arch }}
       STUDY_FAULT: ${{ inputs.fault }}
-      TMPDIR: ${{ runner.temp }}/smoke-work
       BUILD_CACHE_SCOPE: latex-ja-linux-${{ matrix.arch }}
     steps:
       - name: Verify read-only study context
@@ -48,7 +47,6 @@ jobs:
           test "$GITHUB_REF" = refs/heads/study/p1-integration-gates
           test "$GITHUB_REPOSITORY" = teruyamato0731/docker-latex-ja
           test "$IMAGE" = ghcr.io/teruyamato0731/latex-ja
-          mkdir -p "$TMPDIR"
 
       - uses: actions/checkout@v7
         with:
@@ -123,7 +121,10 @@ jobs:
         run: npm install --global @devcontainers/cli@0.90.0
 
       - name: Record container baseline
-        run: docker ps -aq | sort > "$RUNNER_TEMP/containers.before"
+        run: |
+          docker ps -aq | sort > "$RUNNER_TEMP/containers.before"
+          mkdir -p "$RUNNER_TEMP/smoke-work"
+          printf 'TMPDIR=%s\n' "$RUNNER_TEMP/smoke-work" >> "$GITHUB_ENV"
 
       - name: Test both image variants
         id: smoke

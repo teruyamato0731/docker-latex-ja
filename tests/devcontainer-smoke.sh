@@ -21,7 +21,7 @@ trap cleanup EXIT
 
 cp -R "$root/." "$work/"
 if [[ "$STUDY_FAULT" == dev ]]; then
-    printf '\\errmessage{STUDY deliberate failure}\\end\n' > "$work/lualatex/main.tex"
+    printf '%s\n' '\errmessage{STUDY deliberate failure}\end' > "$work/lualatex/main.tex"
 fi
 rm -rf -- "$work"/{lualatex,uplatex}/build
 mkdir -p "$work/.devcontainer"

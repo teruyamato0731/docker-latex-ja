@@ -8,7 +8,7 @@ work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
 cp -R "$root/." "$work/"
 if [[ "$STUDY_FAULT" == build ]]; then
-    printf '\\errmessage{STUDY deliberate failure}\\end\n' > "$work/lualatex/main.tex"
+    printf '%s\n' '\errmessage{STUDY deliberate failure}\end' > "$work/lualatex/main.tex"
 fi
 for engine in lualatex uplatex; do
     rm -rf -- "$work/$engine/build"
