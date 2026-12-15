@@ -174,9 +174,37 @@ The first cached run may take longer to populate the cache. Compare warm
 runs with the previous timings, including cache import/export and image
 loading, before judging the improvement.
 
+### Smoke test parallelism
+
+After building (or pulling by digest) both variants and installing the
+Dev Container CLI, each native job runs the existing Build-only and
+Dev Container smoke scripts concurrently in independent Bash processes.
+Each script retains its sequential LuaLaTeX/upLaTeX tests, private
+workspace, container cleanup and PDF checks. The wrapper
+[`tests/smoke-parallel.sh`](../tests/smoke-parallel.sh) waits for both
+exit statuses even when one fails, and prints separate log groups and
+elapsed times. The Composite Action test runs afterwards.
+
+[Study #16](https://github.com/teruyamato0731/docker-latex-ja/pull/16) measured four repetitions
+per mode on each architecture using fixed v0.5.0 images. Variant-level
+parallelism (P1) reduced median smoke-test elapsed time by 47.86%
+(AMD64) and 48.75% (ARM64), from 51.34/53.63 s to 26.77/27.49 s.
+Engine-level parallelism (P2) saved only about 9% by itself, and
+combining it with P1 (P3) saved only another 1–2 seconds while adding
+complexity and shared TeX cache contention risk. P1 is therefore used;
+these isolated timings are not a guarantee of full CI speedup.
+
+If a test fails, the job fails and the separate smoke logs are saved
+as `latex-ja-smoke-logs-ARCH` (30 days). The successful sibling is
+allowed to finish; no release PDF or digest artifact is uploaded
+from the failed job. Normal hosted-runner cancellation terminates the
+step/process tree and discards the runner; cancellation does not promise
+complete shell cleanup or diagnostic artifact upload.
+
 ### Test artifacts and publication
 
-Sample PDFs are saved for 30 days as four artifacts:
+After both smoke tests and the Composite Action test succeed, sample PDFs
+are saved for 30 days as four artifacts:
 `latex-ja-samples-amd64`, `latex-ja-samples-arm64`,
 `latex-ja-devcontainer-samples-amd64`, and
 `latex-ja-devcontainer-samples-arm64`. Each contains both engines' PDFs.
@@ -187,7 +215,8 @@ The earlier workflows through v0.4.0 used unsuffixed artifact names.
 Only main pushes and stable version tag pushes in the upstream repository
 push images to GHCR. Each native job exports two single-platform manifests
 by digest (without remote staging tags), pulls those exact manifests,
-and runs the existing tests. After both image variants pass, it uploads
+and runs the existing tests. After both smoke tests and the Composite
+Action test pass, it uploads
 one `image-digests-ARCH` artifact containing two digest files, `build`
 and `dev`. Artifact names are unique to the architecture within the run.
 The metadata job generates the public tag sets once using

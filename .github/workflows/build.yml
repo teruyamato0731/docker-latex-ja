@@ -118,45 +118,6 @@ jobs:
           docker pull --platform "linux/$ARCH" "$IMAGE@$DIGEST"
           docker tag "$IMAGE@$DIGEST" "$TEST_IMAGE"
 
-      - name: Test LuaLaTeX and upLaTeX
-        run: |
-          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$TEST_IMAGE")" = "linux/$ARCH"
-          docker image inspect --format 'Image {{.Os}}/{{.Architecture}} size={{.Size}} bytes' "$TEST_IMAGE"
-          bash tests/smoke.sh "$TEST_IMAGE" "$RUNNER_TEMP/latex-ja-samples"
-
-      - name: Prepare Action smoke test
-        id: action-smoke
-        run: |
-          work="$(mktemp -d "$GITHUB_WORKSPACE/.action-smoke.XXXXXX")"
-          cp -R tests/. "$work/"
-          rm -rf -- "$work/uplatex/build"
-          printf 'directory=%s\n' "${work#"$GITHUB_WORKSPACE"/}" >> "$GITHUB_OUTPUT"
-
-      - name: Test Composite Action
-        uses: ./
-        with:
-          image: ${{ env.TEST_IMAGE }}
-          working-directory: ${{ steps.action-smoke.outputs.directory }}/uplatex
-          run: |
-            uplatex --version
-            latexmk -Werror main.tex
-            bash ../check-build.sh build uplatex
-
-      - name: Clean Action smoke test
-        if: always() && steps.action-smoke.outputs.directory != ''
-        env:
-          WORK: ${{ steps.action-smoke.outputs.directory }}
-        run: rm -rf -- "$GITHUB_WORKSPACE/$WORK"
-
-      - name: Upload sample PDFs
-        uses: actions/upload-artifact@v7
-        with:
-          name: latex-ja-samples-${{ matrix.arch }}
-          overwrite: true
-          path: ${{ runner.temp }}/latex-ja-samples/*.pdf
-          if-no-files-found: error
-          retention-days: 30
-
       - name: Build Dev Container image
         id: dev
         uses: docker/build-push-action@v7
@@ -186,11 +147,57 @@ jobs:
       - name: Install Dev Container CLI
         run: npm install --global @devcontainers/cli@0.90.0
 
-      - name: Test Dev Container
+      - name: Test both image variants
+        id: smoke
         run: |
-          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$DEV_TEST_IMAGE")" = "linux/$ARCH"
-          docker image inspect --format 'Image {{.Os}}/{{.Architecture}} size={{.Size}} bytes' "$DEV_TEST_IMAGE"
-          bash tests/devcontainer-smoke.sh "$DEV_TEST_IMAGE" "$RUNNER_TEMP/latex-ja-devcontainer-samples"
+          for image in "$TEST_IMAGE" "$DEV_TEST_IMAGE"; do
+            test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" = "linux/$ARCH"
+            docker image inspect --format 'Image {{.Os}}/{{.Architecture}} size={{.Size}} bytes' "$image"
+          done
+          exec bash tests/smoke-parallel.sh "$TEST_IMAGE" "$DEV_TEST_IMAGE" "$RUNNER_TEMP"
+
+      - name: Prepare Action smoke test
+        id: action-smoke
+        run: |
+          work="$(mktemp -d "$GITHUB_WORKSPACE/.action-smoke.XXXXXX")"
+          cp -R tests/. "$work/"
+          rm -rf -- "$work/uplatex/build"
+          printf 'directory=%s\n' "${work#"$GITHUB_WORKSPACE"/}" >> "$GITHUB_OUTPUT"
+
+      - name: Test Composite Action
+        uses: ./
+        with:
+          image: ${{ env.TEST_IMAGE }}
+          working-directory: ${{ steps.action-smoke.outputs.directory }}/uplatex
+          run: |
+            uplatex --version
+            latexmk -Werror main.tex
+            bash ../check-build.sh build uplatex
+
+      - name: Clean Action smoke test
+        if: always() && steps.action-smoke.outputs.directory != ''
+        env:
+          WORK: ${{ steps.action-smoke.outputs.directory }}
+        run: rm -rf -- "$GITHUB_WORKSPACE/$WORK"
+
+      - name: Upload smoke test diagnostics
+        if: failure() && (steps.smoke.outcome == 'failure' || steps.smoke.outcome == 'success')
+        uses: actions/upload-artifact@v7
+        with:
+          name: latex-ja-smoke-logs-${{ matrix.arch }}
+          path: ${{ runner.temp }}/latex-ja-smoke-logs/*.log
+          overwrite: true
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload sample PDFs
+        uses: actions/upload-artifact@v7
+        with:
+          name: latex-ja-samples-${{ matrix.arch }}
+          overwrite: true
+          path: ${{ runner.temp }}/latex-ja-samples/*.pdf
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload Dev Container sample PDFs
         uses: actions/upload-artifact@v7
