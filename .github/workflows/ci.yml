@@ -1,20 +1,7 @@
-name: Build and test images
-
+name: Read-only release-path verification
 on:
-  pull_request:
-    paths-ignore:
-      - README.md
-      - "docs/**"
-      - LICENSE
   push:
-    branches: [main]
-    tags: ["v*"]
-  workflow_dispatch:
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
+    branches: [study/ci-simplification-release]
 permissions:
   contents: read
 
@@ -34,40 +21,39 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Validate release
-        if: github.event_name == 'push' && github.ref_type == 'tag'
+      - name: Validate simulated release tag (no real tag)
+        env:
+          STUDY_TAG: v0.5.0
         run: |
-          if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+          if [[ ! "$STUDY_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
             echo 'Expected a release tag vMAJOR.MINOR.PATCH' >&2
             exit 1
           fi
 
-          grep -Fx "    default: ghcr.io/teruyamato0731/latex-ja:${GITHUB_REF_NAME#v}" action.yml
+          grep -Fx "    default: ghcr.io/teruyamato0731/latex-ja:${STUDY_TAG#v}" action.yml
 
       - name: Extract Docker metadata
-        if: github.event_name == 'push' && github.ref_type == 'tag'
         id: meta
         uses: docker/metadata-action@v6
         with:
           images: ${{ env.IMAGE }}
           flavor: latest=auto
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
+            type=semver,value=0.5.0,pattern={{version}}
+            type=semver,value=0.5.0,pattern={{major}}.{{minor}}
           labels: |
             org.opencontainers.image.title=latex-ja
             org.opencontainers.image.description=Japanese LaTeX build environment with LuaLaTeX, upLaTeX and latexmk
 
       - name: Extract Dev Container metadata
-        if: github.event_name == 'push' && github.ref_type == 'tag'
         id: dev-meta
         uses: docker/metadata-action@v6
         with:
           images: ${{ env.IMAGE }}
           flavor: latest=false
           tags: |
-            type=semver,pattern={{version}},suffix=-devcontainer
-            type=semver,pattern={{major}}.{{minor}},suffix=-devcontainer
+            type=semver,value=0.5.0,pattern={{version}},suffix=-devcontainer
+            type=semver,value=0.5.0,pattern={{major}}.{{minor}},suffix=-devcontainer
             type=raw,value=devcontainer
           labels: |
             org.opencontainers.image.title=latex-ja (Dev Container)
@@ -76,22 +62,11 @@ jobs:
       - name: Test publication script
         run: bash tests/publish-indexes.sh
 
-  build-local:
-    if: github.event_name != 'push' || github.ref_type == 'branch'
-    uses: ./.github/workflows/build.yml
-    needs: prepare
-    permissions:
-      contents: read
-    with:
-      publish: false
-
   build-registry:
-    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'teruyamato0731/docker-latex-ja'
     uses: ./.github/workflows/build.yml
     needs: prepare
     permissions:
       contents: read
-      packages: write
     with:
       publish: true
       labels: ${{ needs.prepare.outputs.labels }}
@@ -103,7 +78,6 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      packages: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -116,14 +90,24 @@ jobs:
 
       - uses: docker/setup-buildx-action@v4
 
-      - uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Publish and verify image indexes
+      - name: Verify release tags and preview both indexes (no write)
         env:
           TAGS: ${{ needs.prepare.outputs.tags }}
           DEV_TAGS: ${{ needs.prepare.outputs.dev_tags }}
-        run: bash scripts/publish-indexes.sh "$RUNNER_TEMP/image-digests"
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$TAGS" "$DEV_TAGS"
+          diff -u <(printf '%s\n' "$TAGS" | sort) <(printf '%s\n' "$IMAGE:0.5" "$IMAGE:0.5.0" "$IMAGE:latest" | sort)
+          diff -u <(printf '%s\n' "$DEV_TAGS" | sort) <(printf '%s\n' "$IMAGE:0.5-devcontainer" "$IMAGE:0.5.0-devcontainer" "$IMAGE:devcontainer" | sort)
+          for variant in build dev; do
+            amd="$(cat "$RUNNER_TEMP/image-digests/image-digests-amd64/$variant")"
+            arm="$(cat "$RUNNER_TEMP/image-digests/image-digests-arm64/$variant")"
+            docker buildx imagetools create --dry-run "$IMAGE@$amd" "$IMAGE@$arm" |
+              tee "$RUNNER_TEMP/$variant-index.json" |
+              jq -e --arg amd "$amd" --arg arm "$arm" '
+                .schemaVersion == 2 and (.manifests | length == 2)
+                and any(.manifests[]; .digest == $amd and .platform.os == "linux" and .platform.architecture == "amd64")
+                and any(.manifests[]; .digest == $arm and .platform.os == "linux" and .platform.architecture == "arm64")'
+          done
+          echo "Both index previews and six tags verified; no registry write"
+
