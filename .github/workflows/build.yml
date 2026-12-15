@@ -32,10 +32,13 @@ jobs:
       ARCH: ${{ matrix.arch }}
       BUILD_CACHE_SCOPE: latex-ja-linux-${{ matrix.arch }}
     steps:
-      - name: Verify read-only study context
+      - name: Verify publication context
+        if: inputs.publish
         run: |
+          test "$GITHUB_EVENT_NAME" = push
           test "$GITHUB_REPOSITORY" = teruyamato0731/docker-latex-ja
-          test "$GITHUB_REF" = refs/heads/study/ci-simplification-release
+          test "$GITHUB_REF_TYPE" = tag
+          [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
 
       - uses: actions/checkout@v7
         with:
@@ -43,17 +46,48 @@ jobs:
 
       - uses: docker/setup-buildx-action@v4
 
-      - name: Resolve published build manifest (read only)
-        id: build
-        run: |
-          digest="$(docker buildx imagetools inspect --raw "$IMAGE@sha256:258a7f3f81a814dbba693a56c780fe29d407d3b39a5e404edf324954cfa46855" | jq -er --arg arch "$ARCH" '.manifests[] | select(.platform.os == "linux" and .platform.architecture == $arch) | .digest')"
-          printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+      - name: Log in to GHCR
+        if: inputs.publish
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Resolve published dev manifest (read only)
+      - name: Build image
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: default
+          platforms: linux/${{ matrix.arch }}
+          pull: true
+          no-cache: ${{ env.USE_BUILD_CACHE != 'true' }}
+          cache-from: ${{ env.USE_BUILD_CACHE == 'true' && format('type=gha,scope={0}', env.BUILD_CACHE_SCOPE) || '' }}
+          provenance: false
+          sbom: false
+          tags: ${{ !inputs.publish && env.TEST_IMAGE || '' }}
+          load: ${{ !inputs.publish }}
+          outputs: ${{ inputs.publish && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.IMAGE) || '' }}
+          labels: ${{ inputs.labels }}
+
+      - name: Build Dev Container image
         id: dev
-        run: |
-          digest="$(docker buildx imagetools inspect --raw "$IMAGE@sha256:d3dc89522490e7167139f50e45c96c1b1f4313a4ccb4d141d89483ed2662e5c9" | jq -er --arg arch "$ARCH" '.manifests[] | select(.platform.os == "linux" and .platform.architecture == $arch) | .digest')"
-          printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: devcontainer
+          platforms: linux/${{ matrix.arch }}
+          pull: true
+          # Reuse the shared builder, export its cache only once.
+          cache-from: ${{ env.USE_BUILD_CACHE == 'true' && format('type=gha,scope={0}', env.BUILD_CACHE_SCOPE) || '' }}
+          cache-to: ${{ env.USE_BUILD_CACHE == 'true' && format('type=gha,scope={0},mode=max,ignore-error=true,timeout=2m', env.BUILD_CACHE_SCOPE) || '' }}
+          provenance: false
+          sbom: false
+          tags: ${{ !inputs.publish && env.DEV_TEST_IMAGE || '' }}
+          load: ${{ !inputs.publish }}
+          outputs: ${{ inputs.publish && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.IMAGE) || '' }}
+          labels: ${{ inputs.dev_labels }}
 
       - name: Pull exact release manifests
         if: inputs.publish
