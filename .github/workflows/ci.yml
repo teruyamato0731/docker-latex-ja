@@ -1,134 +1,51 @@
-name: Build and test images
-
+name: Isolated P1 cancellation study
 on:
-  pull_request:
-    paths-ignore:
-      - README.md
-      - "docs/**"
-      - LICENSE
   push:
-    branches: [main]
-    tags: ["v*"]
-  workflow_dispatch:
-
+    branches: [study/p1-cancellation]
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
+  group: p1-cancellation-study
+  cancel-in-progress: true
 permissions:
   contents: read
-
-env:
-  IMAGE: ghcr.io/teruyamato0731/latex-ja
-
 jobs:
-  metadata:
-    runs-on: ubuntu-26.04
-    outputs:
-      tags: ${{ steps.meta.outputs.tags }}
-      labels: ${{ steps.meta.outputs.labels }}
-      dev_tags: ${{ steps.dev-meta.outputs.tags }}
-      dev_labels: ${{ steps.dev-meta.outputs.labels }}
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-26.04
+          - arch: arm64
+            runner: ubuntu-26.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Validate release
-        if: github.event_name == 'push' && github.ref_type == 'tag'
+      - name: Pull fixed release images and install CLI
         run: |
-          if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo 'Expected a release tag vMAJOR.MINOR.PATCH' >&2
-            exit 1
-          fi
-
-          grep -Fx "    default: ghcr.io/teruyamato0731/latex-ja:${GITHUB_REF_NAME#v}" action.yml
-
-      - name: Extract Docker metadata
-        id: meta
-        uses: docker/metadata-action@v6
+          docker pull ghcr.io/teruyamato0731/latex-ja@sha256:258a7f3f81a814dbba693a56c780fe29d407d3b39a5e404edf324954cfa46855
+          docker tag ghcr.io/teruyamato0731/latex-ja@sha256:258a7f3f81a814dbba693a56c780fe29d407d3b39a5e404edf324954cfa46855 latex-ja:ci
+          docker pull ghcr.io/teruyamato0731/latex-ja@sha256:d3dc89522490e7167139f50e45c96c1b1f4313a4ccb4d141d89483ed2662e5c9
+          docker tag ghcr.io/teruyamato0731/latex-ja@sha256:d3dc89522490e7167139f50e45c96c1b1f4313a4ccb4d141d89483ed2662e5c9 latex-ja:devcontainer-ci
+          npm install --global @devcontainers/cli@0.90.0
+      - name: Test cancellation during active smoke workers
+        run: |
+          # Study-only delay after workspace/container creation, before normal cleanup.
+          # Keep actual wrapper unchanged. Delay is bounded by job timeout.
+          sed -i '/^cp -R "\$root\/\." "\$work\/"$/a sleep 120' tests/smoke.sh
+          sed -i '/^devcontainer up --workspace-folder "\$work"$/a sleep 120' tests/devcontainer-smoke.sh
+          exec bash tests/smoke-parallel.sh latex-ja:ci latex-ja:devcontainer-ci "$RUNNER_TEMP"
+      - name: Record success sentinel
+        run: echo "Unexpected test completion before cancellation"
+      - name: Save sentinel
+        uses: actions/upload-artifact@v7
         with:
-          images: ${{ env.IMAGE }}
-          flavor: latest=auto
-          tags: |
-            type=sha,format=long,enable=${{ github.ref_type != 'tag' }}
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-          labels: |
-            org.opencontainers.image.title=latex-ja
-            org.opencontainers.image.description=Japanese LaTeX build environment with LuaLaTeX, upLaTeX and latexmk
-
-      - name: Extract Dev Container metadata
-        id: dev-meta
-        uses: docker/metadata-action@v6
-        with:
-          images: ${{ env.IMAGE }}
-          flavor: latest=false
-          tags: |
-            type=sha,format=long,suffix=-devcontainer,enable=${{ github.ref_type != 'tag' }}
-            type=semver,pattern={{version}},suffix=-devcontainer
-            type=semver,pattern={{major}}.{{minor}},suffix=-devcontainer
-            type=raw,value=devcontainer,enable=${{ github.ref_type == 'tag' }}
-          labels: |
-            org.opencontainers.image.title=latex-ja (Dev Container)
-            org.opencontainers.image.description=Japanese LaTeX development environment with VS Code Dev Container metadata
-
-      - name: Test publication script
-        run: bash tests/publish-indexes.sh
-
-  build-local:
-    if: github.event_name != 'push'
-    uses: ./.github/workflows/build.yml
-    needs: metadata
-    permissions:
-      contents: read
-    with:
-      publish: false
-      image: ghcr.io/teruyamato0731/latex-ja
-      labels: ${{ needs.metadata.outputs.labels }}
-      dev_labels: ${{ needs.metadata.outputs.dev_labels }}
-
-  build-registry:
-    if: github.event_name == 'push' && github.repository == 'teruyamato0731/docker-latex-ja' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-    uses: ./.github/workflows/build.yml
-    needs: metadata
-    permissions:
-      contents: read
-      packages: write
-    with:
-      publish: true
-      image: ghcr.io/teruyamato0731/latex-ja
-      labels: ${{ needs.metadata.outputs.labels }}
-      dev_labels: ${{ needs.metadata.outputs.dev_labels }}
-
-  publish:
-    needs: [metadata, build-registry]
-    if: github.event_name == 'push' && github.repository == 'teruyamato0731/docker-latex-ja' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+          name: unexpected-success-${{ matrix.arch }}
+          path: ${{ runner.temp }}/latex-ja-samples/*.pdf
+  gate:
+    needs: smoke
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      packages: write
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: image-digests-*
-          path: ${{ runner.temp }}/image-digests
-
-      - uses: docker/setup-buildx-action@v4
-
-      - uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Publish and verify image indexes
-        env:
-          TAGS: ${{ needs.metadata.outputs.tags }}
-          DEV_TAGS: ${{ needs.metadata.outputs.dev_tags }}
-        run: bash scripts/publish-indexes.sh "$RUNNER_TEMP/image-digests"
+      - run: echo "Unexpected publication gate"
