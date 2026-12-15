@@ -1,0 +1,62 @@
+name: Smoke parallelization study
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - studies/smoke-parallel/**
+      - .github/workflows/smoke-parallel-study.yml
+permissions:
+  contents: read
+jobs:
+  study:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'study/smoke-parallel'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-26.04
+          - arch: arm64
+            runner: ubuntu-26.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    env:
+      ARCH: ${{ matrix.arch }}
+      BUILD_IMAGE: latex-ja:study
+      DEV_IMAGE: latex-ja:study-devcontainer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: docker/setup-docker-action@v5
+        with:
+          daemon-config: |
+            {"features":{"containerd-snapshotter":true}}
+      - name: Pull fixed v0.5.0 manifests
+        run: |
+          set -euo pipefail
+          case "$ARCH:$(uname -m)" in amd64:x86_64|arm64:aarch64) ;; *) exit 1;; esac
+          for item in \
+            'sha256:258a7f3f81a814dbba693a56c780fe29d407d3b39a5e404edf324954cfa46855 latex-ja:study' \
+            'sha256:d3dc89522490e7167139f50e45c96c1b1f4313a4ccb4d141d89483ed2662e5c9 latex-ja:study-devcontainer'; do
+            read -r digest tag <<< "$item"
+            ref="ghcr.io/teruyamato0731/latex-ja@$digest"
+            docker pull "$ref"
+            docker tag "$ref" "$tag"
+            test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$tag")" = "linux/$ARCH"
+          done
+      - name: Install Dev Container CLI
+        run: npm install --global @devcontainers/cli@0.90.0
+      - name: Verify Bash syntax
+        run: |
+          for script in studies/smoke-parallel/*.sh; do bash -n "$script"; done
+      - name: Run study
+        run: bash studies/smoke-parallel/benchmark.sh "$RUNNER_TEMP/smoke-parallel"
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-parallel-${{ matrix.arch }}
+          path: ${{ runner.temp }}/smoke-parallel/
+          retention-days: 30
+          if-no-files-found: error
