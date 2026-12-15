@@ -8,44 +8,7 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  smoke:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            runner: ubuntu-26.04
-          - arch: arm64
-            runner: ubuntu-26.04-arm
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Pull fixed release images and install CLI
-        run: |
-          docker pull ghcr.io/teruyamato0731/latex-ja@sha256:258a7f3f81a814dbba693a56c780fe29d407d3b39a5e404edf324954cfa46855
-          docker tag ghcr.io/teruyamato0731/latex-ja@sha256:258a7f3f81a814dbba693a56c780fe29d407d3b39a5e404edf324954cfa46855 latex-ja:ci
-          docker pull ghcr.io/teruyamato0731/latex-ja@sha256:d3dc89522490e7167139f50e45c96c1b1f4313a4ccb4d141d89483ed2662e5c9
-          docker tag ghcr.io/teruyamato0731/latex-ja@sha256:d3dc89522490e7167139f50e45c96c1b1f4313a4ccb4d141d89483ed2662e5c9 latex-ja:devcontainer-ci
-          npm install --global @devcontainers/cli@0.90.0
-      - name: Test cancellation during active smoke workers
-        run: |
-          # Study-only delay after workspace/container creation, before normal cleanup.
-          # Keep actual wrapper unchanged. Delay is bounded by job timeout.
-          sed -i '/^cp -R "\$root\/\." "\$work\/"$/a sleep 120' tests/smoke.sh
-          sed -i '/^devcontainer up --workspace-folder "\$work"$/a sleep 120' tests/devcontainer-smoke.sh
-          exec bash tests/smoke-parallel.sh latex-ja:ci latex-ja:devcontainer-ci "$RUNNER_TEMP"
-      - name: Record success sentinel
-        run: echo "Unexpected test completion before cancellation"
-      - name: Save sentinel
-        uses: actions/upload-artifact@v7
-        with:
-          name: unexpected-success-${{ matrix.arch }}
-          path: ${{ runner.temp }}/latex-ja-samples/*.pdf
-  gate:
-    needs: smoke
+  supersede:
     runs-on: ubuntu-26.04
     steps:
-      - run: echo "Unexpected publication gate"
+      - run: echo "Supersede the active smoke-test cancellation study; no publication"
