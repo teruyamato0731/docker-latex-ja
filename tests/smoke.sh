@@ -7,9 +7,6 @@ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
 cp -R "$root/." "$work/"
-if [[ "$STUDY_FAULT" == build ]]; then
-    printf '%s\n' '\errmessage{STUDY deliberate failure}\end' > "$work/lualatex/main.tex"
-fi
 for engine in lualatex uplatex; do
     rm -rf -- "$work/$engine/build"
     docker run --rm --network none \
