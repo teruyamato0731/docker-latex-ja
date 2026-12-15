@@ -8,15 +8,16 @@ logs="$out/latex-ja-smoke-logs"
 mkdir -p -- "$logs"
 
 # Keep the existing tests in independent shells, including their EXIT traps.
-(
-    TIMEFORMAT='Build-only elapsed: %3R s'
-    time bash "$root/smoke.sh" "$build_image" "$out/latex-ja-samples"
-) >"$logs/build.log" 2>&1 &
+run_smoke() {
+    local label="$1" script="$2" image="$3" pdfs="$4"
+    local start=$SECONDS rc=0
+    bash "$root/$script" "$image" "$pdfs" || rc=$?
+    printf '%s elapsed: %s s\n' "$label" "$((SECONDS - start))"
+    return "$rc"
+}
+run_smoke Build-only smoke.sh "$build_image" "$out/latex-ja-samples" >"$logs/build.log" 2>&1 &
 build_pid=$!
-(
-    TIMEFORMAT='Dev Container elapsed: %3R s'
-    time bash "$root/devcontainer-smoke.sh" "$dev_image" "$out/latex-ja-devcontainer-samples"
-) >"$logs/devcontainer.log" 2>&1 &
+run_smoke 'Dev Container' devcontainer-smoke.sh "$dev_image" "$out/latex-ja-devcontainer-samples" >"$logs/devcontainer.log" 2>&1 &
 dev_pid=$!
 
 build_rc=0
