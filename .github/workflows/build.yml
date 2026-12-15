@@ -15,6 +15,9 @@ on:
       dev_labels:
         type: string
         required: true
+      fault:
+        type: string
+        required: true
 
 jobs:
   build:
@@ -35,18 +38,17 @@ jobs:
       DEV_TEST_IMAGE: latex-ja:devcontainer-ci
       USE_BUILD_CACHE: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
       ARCH: ${{ matrix.arch }}
+      STUDY_FAULT: ${{ inputs.fault }}
+      TMPDIR: ${{ runner.temp }}/smoke-work
       BUILD_CACHE_SCOPE: latex-ja-linux-${{ matrix.arch }}
     steps:
-      - name: Verify publication context
-        if: inputs.publish
+      - name: Verify read-only study context
         run: |
           test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/study/p1-integration-gates
           test "$GITHUB_REPOSITORY" = teruyamato0731/docker-latex-ja
           test "$IMAGE" = ghcr.io/teruyamato0731/latex-ja
-          case "$GITHUB_REF" in
-            refs/heads/main|refs/tags/v*) ;;
-            *) exit 1 ;;
-          esac
+          mkdir -p "$TMPDIR"
 
       - uses: actions/checkout@v7
         with:
@@ -85,29 +87,12 @@ jobs:
           docker buildx inspect | tee /tmp/docker-builder-info.txt
           grep -E "^Driver:[[:space:]]+${{ inputs.publish && 'docker-container' || 'docker' }}[[:space:]]*$" /tmp/docker-builder-info.txt
 
-      - name: Log in to GHCR
-        if: inputs.publish
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build image
+      - name: Resolve existing Build-only release manifest (read only)
         id: build
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          target: default
-          platforms: linux/${{ matrix.arch }}
-          pull: true
-          no-cache: ${{ env.USE_BUILD_CACHE != 'true' }}
-          cache-from: ${{ env.USE_BUILD_CACHE == 'true' && format('type=gha,scope={0}', env.BUILD_CACHE_SCOPE) || '' }}
-          provenance: false
-          sbom: false
-          tags: ${{ !inputs.publish && env.TEST_IMAGE || '' }}
-          outputs: ${{ inputs.publish && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.IMAGE) || 'type=docker' }}
-          labels: ${{ inputs.labels }}
+        run: |
+          digest="$(docker buildx imagetools inspect --raw "$IMAGE@sha256:258a7f3f81a814dbba693a56c780fe29d407d3b39a5e404edf324954cfa46855" | jq -er --arg arch "$ARCH" '.manifests[] | select(.platform.os == "linux" and .platform.architecture == $arch) | .digest')"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
 
       - name: Pull exact build manifest
         if: inputs.publish
@@ -118,22 +103,12 @@ jobs:
           docker pull --platform "linux/$ARCH" "$IMAGE@$DIGEST"
           docker tag "$IMAGE@$DIGEST" "$TEST_IMAGE"
 
-      - name: Build Dev Container image
+      - name: Resolve existing Dev Container release manifest (read only)
         id: dev
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          target: devcontainer
-          platforms: linux/${{ matrix.arch }}
-          pull: true
-          # Reuse the shared builder, export its cache only once.
-          cache-from: ${{ env.USE_BUILD_CACHE == 'true' && format('type=gha,scope={0}', env.BUILD_CACHE_SCOPE) || '' }}
-          cache-to: ${{ env.USE_BUILD_CACHE == 'true' && format('type=gha,scope={0},mode=max,ignore-error=true,timeout=2m', env.BUILD_CACHE_SCOPE) || '' }}
-          provenance: false
-          sbom: false
-          tags: ${{ !inputs.publish && env.DEV_TEST_IMAGE || '' }}
-          outputs: ${{ inputs.publish && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.IMAGE) || 'type=docker' }}
-          labels: ${{ inputs.dev_labels }}
+        run: |
+          digest="$(docker buildx imagetools inspect --raw "$IMAGE@sha256:d3dc89522490e7167139f50e45c96c1b1f4313a4ccb4d141d89483ed2662e5c9" | jq -er --arg arch "$ARCH" '.manifests[] | select(.platform.os == "linux" and .platform.architecture == $arch) | .digest')"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
 
       - name: Pull exact Dev Container manifest
         if: inputs.publish
@@ -146,6 +121,9 @@ jobs:
 
       - name: Install Dev Container CLI
         run: npm install --global @devcontainers/cli@0.90.0
+
+      - name: Record container baseline
+        run: docker ps -aq | sort > "$RUNNER_TEMP/containers.before"
 
       - name: Test both image variants
         id: smoke
@@ -180,11 +158,42 @@ jobs:
           WORK: ${{ steps.action-smoke.outputs.directory }}
         run: rm -rf -- "$GITHUB_WORKSPACE/$WORK"
 
+      - name: Assert result, cleanup and sibling completion
+        if: always() && steps.smoke.outcome != 'skipped'
+        env:
+          SMOKE: ${{ steps.smoke.outcome }}
+        run: |
+          set -euo pipefail
+          docker ps -aq | sort > "$RUNNER_TEMP/containers.after"
+          cmp "$RUNNER_TEMP/containers.before" "$RUNNER_TEMP/containers.after"
+          test -z "$(find "$TMPDIR" -mindepth 1 -maxdepth 1 -type d -name 'tmp.*' -print -quit)"
+          logs="$RUNNER_TEMP/latex-ja-smoke-logs"
+          if [[ "$STUDY_FAULT" == none ]]; then
+            test "$SMOKE" = success
+            grep -F 'Passed: uplatex' "$logs/build.log"
+            grep -F 'Passed: uplatex' "$logs/devcontainer.log"
+          else
+            test "$SMOKE" = failure
+            if [[ "$STUDY_FAULT" == build ]]; then
+              failed=build; other=devcontainer; failed_pdfs=latex-ja-samples; other_pdfs=latex-ja-devcontainer-samples
+            else
+              failed=devcontainer; other=build; failed_pdfs=latex-ja-devcontainer-samples; other_pdfs=latex-ja-samples
+            fi
+            grep -F 'STUDY deliberate failure' "$logs/$failed.log"
+            grep -F 'Passed: lualatex' "$logs/$other.log"
+            grep -F 'Passed: uplatex' "$logs/$other.log"
+            test ! -d "$RUNNER_TEMP/$failed_pdfs"
+            test -s "$RUNNER_TEMP/$other_pdfs/lualatex.pdf"
+            test -s "$RUNNER_TEMP/$other_pdfs/uplatex.pdf"
+            test ! -e "$RUNNER_TEMP/image-digests"
+          fi
+          echo 'Study assertions passed'
+
       - name: Upload smoke test diagnostics
         if: failure() && (steps.smoke.outcome == 'failure' || steps.smoke.outcome == 'success')
         uses: actions/upload-artifact@v7
         with:
-          name: latex-ja-smoke-logs-${{ matrix.arch }}
+          name: study-${{ inputs.fault }}-latex-ja-smoke-logs-${{ matrix.arch }}
           path: ${{ runner.temp }}/latex-ja-smoke-logs/*.log
           overwrite: true
           if-no-files-found: warn
@@ -193,7 +202,7 @@ jobs:
       - name: Upload sample PDFs
         uses: actions/upload-artifact@v7
         with:
-          name: latex-ja-samples-${{ matrix.arch }}
+          name: study-${{ inputs.fault }}-latex-ja-samples-${{ matrix.arch }}
           overwrite: true
           path: ${{ runner.temp }}/latex-ja-samples/*.pdf
           if-no-files-found: error
@@ -202,7 +211,7 @@ jobs:
       - name: Upload Dev Container sample PDFs
         uses: actions/upload-artifact@v7
         with:
-          name: latex-ja-devcontainer-samples-${{ matrix.arch }}
+          name: study-${{ inputs.fault }}-latex-ja-devcontainer-samples-${{ matrix.arch }}
           overwrite: true
           path: ${{ runner.temp }}/latex-ja-devcontainer-samples/*.pdf
           if-no-files-found: error
@@ -225,7 +234,7 @@ jobs:
         if: inputs.publish
         uses: actions/upload-artifact@v7
         with:
-          name: image-digests-${{ matrix.arch }}
+          name: study-${{ inputs.fault }}-image-digests-${{ matrix.arch }}
           path: ${{ runner.temp }}/image-digests/
           if-no-files-found: error
           overwrite: true
