@@ -22,7 +22,7 @@ env:
   IMAGE: ghcr.io/teruyamato0731/latex-ja
 
 jobs:
-  metadata:
+  prepare:
     runs-on: ubuntu-26.04
     outputs:
       tags: ${{ steps.meta.outputs.tags }}
@@ -45,13 +45,13 @@ jobs:
           grep -Fx "    default: ghcr.io/teruyamato0731/latex-ja:${GITHUB_REF_NAME#v}" action.yml
 
       - name: Extract Docker metadata
+        if: github.event_name == 'push' && github.ref_type == 'tag'
         id: meta
         uses: docker/metadata-action@v6
         with:
           images: ${{ env.IMAGE }}
           flavor: latest=auto
           tags: |
-            type=sha,format=long,enable=${{ github.ref_type != 'tag' }}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
           labels: |
@@ -59,16 +59,16 @@ jobs:
             org.opencontainers.image.description=Japanese LaTeX build environment with LuaLaTeX, upLaTeX and latexmk
 
       - name: Extract Dev Container metadata
+        if: github.event_name == 'push' && github.ref_type == 'tag'
         id: dev-meta
         uses: docker/metadata-action@v6
         with:
           images: ${{ env.IMAGE }}
           flavor: latest=false
           tags: |
-            type=sha,format=long,suffix=-devcontainer,enable=${{ github.ref_type != 'tag' }}
             type=semver,pattern={{version}},suffix=-devcontainer
             type=semver,pattern={{major}}.{{minor}},suffix=-devcontainer
-            type=raw,value=devcontainer,enable=${{ github.ref_type == 'tag' }}
+            type=raw,value=devcontainer
           labels: |
             org.opencontainers.image.title=latex-ja (Dev Container)
             org.opencontainers.image.description=Japanese LaTeX development environment with VS Code Dev Container metadata
@@ -77,33 +77,28 @@ jobs:
         run: bash tests/publish-indexes.sh
 
   build-local:
-    if: github.event_name != 'push'
+    if: github.event_name != 'push' || github.ref_type == 'branch'
     uses: ./.github/workflows/build.yml
-    needs: metadata
+    needs: prepare
     permissions:
       contents: read
     with:
       publish: false
-      image: ghcr.io/teruyamato0731/latex-ja
-      labels: ${{ needs.metadata.outputs.labels }}
-      dev_labels: ${{ needs.metadata.outputs.dev_labels }}
 
   build-registry:
-    if: github.event_name == 'push' && github.repository == 'teruyamato0731/docker-latex-ja' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'teruyamato0731/docker-latex-ja'
     uses: ./.github/workflows/build.yml
-    needs: metadata
+    needs: prepare
     permissions:
       contents: read
       packages: write
     with:
       publish: true
-      image: ghcr.io/teruyamato0731/latex-ja
-      labels: ${{ needs.metadata.outputs.labels }}
-      dev_labels: ${{ needs.metadata.outputs.dev_labels }}
+      labels: ${{ needs.prepare.outputs.labels }}
+      dev_labels: ${{ needs.prepare.outputs.dev_labels }}
 
   publish:
-    needs: [metadata, build-registry]
-    if: github.event_name == 'push' && github.repository == 'teruyamato0731/docker-latex-ja' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs: [prepare, build-registry]
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
@@ -129,6 +124,6 @@ jobs:
 
       - name: Publish and verify image indexes
         env:
-          TAGS: ${{ needs.metadata.outputs.tags }}
-          DEV_TAGS: ${{ needs.metadata.outputs.dev_tags }}
+          TAGS: ${{ needs.prepare.outputs.tags }}
+          DEV_TAGS: ${{ needs.prepare.outputs.dev_tags }}
         run: bash scripts/publish-indexes.sh "$RUNNER_TEMP/image-digests"

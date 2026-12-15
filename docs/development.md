@@ -98,154 +98,91 @@ built image via the explicit `image` input.
 
 ## CI and publication
 
-The [workflow](../.github/workflows/ci.yml) builds and tests both variants
-on pull requests, main pushes, stable version tag pushes and manual dispatch.
-Pull requests changing only `README.md`, `docs/**` or `LICENSE` skip
-the workflow. Changes to the Dockerfile, CI, tests, repository Dev Container
-configuration, or any other files still trigger it. Main and release pushes
-always build, preserving the SHA-tag and stable-tag publication policy.
-Superseded PR runs are cancelled; main, tag and manual runs are independent.
-The build matrix uses native runners (`ubuntu-26.04` for linux/amd64 and
-`ubuntu-26.04-arm` for linux/arm64), with no QEMU setup. Each job checks
-the runner, Docker daemon and both image architectures and reports image
-sizes in bytes from Docker image inspection (not compressed download sizes).
-Both matrix jobs run the same tests, including the Composite Action.
+The [workflow](../.github/workflows/ci.yml) runs on pull requests, main pushes,
+version tag pushes and manual dispatch. PRs changing only README.md,
+docs/** or LICENSE skip CI. Superseded PR runs are cancelled.
 
-If branch protection is configured in the future, avoid requiring a check
-from a path-filtered workflow: GitHub can leave skipped checks pending.
-Use a lightweight always-running required check if needed.
-
-### Docker Engine and image store
-
-CI uses the [containerd image store](https://docs.docker.com/engine/storage/containerd/)
-on both native runners. PR and manual builds retain the
-[Docker driver](https://docs.docker.com/build/builders/drivers/docker/)
-and local image loading. Main and release pushes use the
-[docker-container driver](https://docs.docker.com/build/builders/drivers/docker-container/)
-because Buildx does not implement push-by-digest with the Docker driver,
-even with the containerd image store.
-
-Both modes share the same [native build workflow](../.github/workflows/build.yml)
-and smoke tests, but have separate caller jobs and permissions. PR and manual
-jobs have only contents read permission; only main and stable tag pushes in
-the upstream repository can write packages. The reusable workflow also
-checks the publication context before logging in to GHCR.
-
-The publication builds use the official [image exporter](https://docs.docker.com/build/exporters/image-registry/)
-with push-by-digest and name-canonical enabled. The build-push-action digest
-output identifies the exported manifest. Each image is pulled by this
-digest and tagged locally for the existing smoke tests. No second build,
-Docker push log parsing, experimental image descriptor field or remote
-staging tag is needed. Provenance and SBOM attestations remain disabled so
-each native build produces a single-platform manifest.
-
-This configuration applies only to CI; users and maintainers do not need
-to change their local Docker Engine settings. Registry mode can incur
-additional transfer (build export and digest pull) and BuildKit setup
-time; local PR builds do not need this transfer. The two drivers may have
-different cache hit rates; compare measured runs rather than assuming
-identical performance.
-
-### Build cache
-
-| Trigger | Persistent BuildKit cache | Publication |
+| Trigger | Persistent BuildKit cache | GHCR publication |
 | --- | --- | --- |
 | Pull request | Import and export | No |
-| Main push | Import and export | SHA tags |
-| Stable version tag | Disabled | Stable tags |
+| Main push | Import and export | No |
 | Manual dispatch | Disabled | No |
+| Stable release tag push | Disabled | Stable tags |
 
-PR and main builds import the GitHub Actions cache with the architecture
-scopes `latex-ja-linux-amd64` and `latex-ja-linux-arm64`. Only the Dev
-Container target exports its architecture-specific cache
-(`mode=max`): this target includes the shared builder stage, so one
-export covers both variants. GitHub's normal branch cache-access rules
-apply. Export failures are non-fatal, with a two-minute export timeout.
+Only stable release tag pushes in the upstream repository can publish.
+SHA-tagged images are no longer generated; existing registry images
+are not deleted. Release preparation validates the tag format and
+Action default image version and generates tags and OCI labels with
+docker/metadata-action. The publication script regression test runs
+on all triggers.
 
-All builds still pull the base image and run both smoke tests. Cache hits
-can reuse APT installation layers even when newer packages exist. Release
-and manual runs import no persistent cache and build the first target
-with `no-cache: true`; the second target reuses the freshly constructed
-common layers from the same Buildx builder, with no persistent cache
-import or export. This refreshes APT installation steps without building
-the shared environment twice. APT dependencies are not pinned.
+### Native builds and cache
 
-The first cached run may take longer to populate the cache. Compare warm
-runs with the previous timings, including cache import/export and image
-loading, before judging the improvement.
+Both modes call the same [build workflow](../.github/workflows/build.yml)
+on native Ubuntu 26.04 AMD64 and ARM64 runners, without QEMU.
+They use the standard runner Docker Engine and the default
+`docker-container` driver of [docker/setup-buildx-action](https://github.com/docker/setup-buildx-action).
+No custom Docker daemon or image-store configuration is needed.
+Local builds load one native image at a time using build-push-action
+`load`; release builds use the image exporter and pull the exact
+manifest digests. Only the release caller and publication job have
+packages write permission. Other callers have contents read permission.
 
-### Smoke test parallelism
+PR and main builds use architecture-specific GHA cache scopes
+`latex-ja-linux-amd64` and `latex-ja-linux-arm64`. The first build
+imports the cache; both targets share one builder and the Dev Container
+target exports the cache once (`mode=max`, non-fatal export errors,
+two-minute timeout). Release and manual builds disable persistent
+cache and use `no-cache: true` for the first target. The second target
+reuses the freshly built common layers. All builds pull the base image;
+APT dependencies are not pinned.
 
-After building (or pulling by digest) both variants and installing the
-Dev Container CLI, each native job runs the existing Build-only and
-Dev Container smoke scripts concurrently in independent Bash processes.
-Each script retains its sequential LuaLaTeX/upLaTeX tests, private
-workspace, container cleanup and PDF checks. The wrapper
-[`tests/smoke-parallel.sh`](../tests/smoke-parallel.sh) waits for both
-exit statuses even when one fails, and prints separate log groups and
-elapsed times. The Composite Action test runs afterwards.
+### Tests and artifacts
 
-[Study #16](https://github.com/teruyamato0731/docker-latex-ja/pull/16) measured four repetitions
-per mode on each architecture using fixed v0.5.0 images. Variant-level
-parallelism (P1) reduced median smoke-test elapsed time by 47.86%
-(AMD64) and 48.75% (ARM64), from 51.34/53.63 s to 26.77/27.49 s.
-Engine-level parallelism (P2) saved only about 9% by itself, and
-combining it with P1 (P3) saved only another 1–2 seconds while adding
-complexity and shared TeX cache contention risk. P1 is therefore used;
-these isolated timings are not a guarantee of full CI speedup.
+Both variants are built before the tests. Each job verifies the native
+runner and both image architectures, installs the Dev Container CLI,
+and runs the existing smoke scripts concurrently via
+[`tests/smoke-parallel.sh`](../tests/smoke-parallel.sh).
+Each script retains sequential engine tests and private workspaces.
+The wrapper waits for both workers and reports separate logs and exit
+codes. The Composite Action test runs afterwards. See
+[study #16](https://github.com/teruyamato0731/docker-latex-ja/pull/16) and
+[PR #17](https://github.com/teruyamato0731/docker-latex-ja/pull/17) for the parallelism evaluation.
 
-If a test fails, the job fails and the separate smoke logs are saved
-as `latex-ja-smoke-logs-ARCH` (30 days). The successful sibling is
-allowed to finish; no release PDF or digest artifact is uploaded
-from the failed job. Normal hosted-runner cancellation terminates the
-step/process tree and discards the runner; cancellation does not promise
-complete shell cleanup or diagnostic artifact upload.
-
-### Test artifacts and publication
-
-After both smoke tests and the Composite Action test succeed, sample PDFs
-are saved for 30 days as four artifacts:
+After all tests pass, the two PDFs per variant are saved for 30 days:
 `latex-ja-samples-amd64`, `latex-ja-samples-arm64`,
-`latex-ja-devcontainer-samples-amd64`, and
-`latex-ja-devcontainer-samples-arm64`. Each contains both engines' PDFs.
-Download the desired artifact from the workflow run page or use
-`gh run download RUN_ID --name latex-ja-samples-arm64`.
-The earlier workflows through v0.4.0 used unsuffixed artifact names.
+`latex-ja-devcontainer-samples-amd64` and
+`latex-ja-devcontainer-samples-arm64`.
+On test failure, the job fails and the separate smoke logs are retained
+as `latex-ja-smoke-logs-ARCH` where available. Failed jobs do not upload
+release PDFs or digests. Cancellation may interrupt cleanup and log
+upload; GitHub-hosted runners are disposable.
 
-Only main pushes and stable version tag pushes in the upstream repository
-push images to GHCR. Each native job exports two single-platform manifests
-by digest (without remote staging tags), pulls those exact manifests,
-and runs the existing tests. After both smoke tests and the Composite
-Action test pass, it uploads
-one `image-digests-ARCH` artifact containing two digest files, `build`
-and `dev`. Artifact names are unique to the architecture within the run.
-The metadata job generates the public tag sets once using
-docker/metadata-action. After both native jobs succeed, the publication
-job downloads the digest artifacts from that same run, previews both
-indexes and verifies their two platform/digest pairs before creating any
-public tags. It verifies every resulting tag against those pairs.
+### Release publication
 
-A failed build or test may leave an untagged manifest in GHCR but cannot
-start the final index job. In a public package, even a not-yet-tagged
-manifest may be pullable by digest. Do not treat testing as a confidentiality
-boundary. Do not indiscriminately delete untagged manifests: published
-indexes may reference them.
+Release builds export each single-platform manifest by digest with
+push-by-digest and name-canonical enabled, then pull those exact
+manifests for testing. Provenance and SBOM attestations remain disabled
+to keep single-platform manifests. After all tests succeed, each
+architecture uploads `image-digests-ARCH` containing `build` and `dev`
+digest files. Only after both native jobs succeed does the publication
+job use these same-run artifacts to preview both indexes and publish
+the six stable tags listed in the [README](../README.md#image-tags).
+Every tag is checked against the expected platform/digest pairs.
+See [PR #10](https://github.com/teruyamato0731/docker-latex-ja/pull/10) for the digest publication
+validation.
 
-A failed-job rerun can reuse the successful architecture's artifact
-from an earlier attempt in the same run; a rebuilt architecture overwrites
-its own artifact only after testing succeeds. A publish-only retry reuses
-the artifacts. Do not rerun older releases after a newer release or reuse
-stable version tags: floating aliases can move backwards, and rebuilding
-can change unpinned APT dependencies. Publish one stable version at a time.
-The two indexes and their aliases cannot be updated atomically; a partial
-registry failure requires inspection and retry before announcing a release.
+A failed release build or test may leave an untagged manifest in GHCR.
+It may already be pullable by digest in a public package; do not
+indiscriminately delete untagged manifests because indexes can reference
+them. Failed-job reruns can reuse successful jobs' same-run artifacts;
+publish-only retries reuse both digest artifacts. Publish stable
+releases sequentially, never reuse stable tags or rerun older releases
+after newer ones. The two indexes and aliases cannot be updated
+atomically.
 
-Main pushes produce `sha-<full-commit-sha>` and
-`sha-<full-commit-sha>-devcontainer`. Stable tags produce the release,
-minor series and latest tags listed in the [README](../README.md#image-tags).
-Starting with v0.5.0, both image variants support native amd64 and arm64.
-Releases through v0.4.0 remain amd64-only. Registry publication
-is not exercised by PR workflows; Mac VS Code GUI integration is not
+Starting with v0.5.0, both image variants support native AMD64 and ARM64;
+earlier releases remain AMD64-only. Mac VS Code GUI integration is not
 covered by native Linux CI.
 
 ## Release

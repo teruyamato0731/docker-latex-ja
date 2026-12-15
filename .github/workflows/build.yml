@@ -6,15 +6,10 @@ on:
       publish:
         type: boolean
         required: true
-      image:
-        type: string
-        required: true
       labels:
         type: string
-        required: true
       dev_labels:
         type: string
-        required: true
 
 jobs:
   build:
@@ -30,7 +25,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     env:
-      IMAGE: ${{ inputs.image }}
+      IMAGE: ghcr.io/teruyamato0731/latex-ja
       TEST_IMAGE: latex-ja:ci
       DEV_TEST_IMAGE: latex-ja:devcontainer-ci
       USE_BUILD_CACHE: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
@@ -42,48 +37,14 @@ jobs:
         run: |
           test "$GITHUB_EVENT_NAME" = push
           test "$GITHUB_REPOSITORY" = teruyamato0731/docker-latex-ja
-          test "$IMAGE" = ghcr.io/teruyamato0731/latex-ja
-          case "$GITHUB_REF" in
-            refs/heads/main|refs/tags/v*) ;;
-            *) exit 1 ;;
-          esac
+          test "$GITHUB_REF_TYPE" = tag
+          [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
 
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - name: Set up Docker Engine
-        uses: docker/setup-docker-action@v5
-        with:
-          daemon-config: |
-            {
-              "features": {
-                "containerd-snapshotter": true
-              }
-            }
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-        with:
-          driver: ${{ inputs.publish && 'docker-container' || 'docker' }}
-
-      - name: Verify native architecture and Docker storage and builder
-        run: |
-          uname -m
-          case "$ARCH:$(uname -m)" in
-            amd64:x86_64|arm64:aarch64) ;;
-            *) echo 'Unexpected runner architecture' >&2; exit 1 ;;
-          esac
-          test "$(docker info --format '{{.OSType}}')" = linux
-          case "$ARCH:$(docker info --format '{{.Architecture}}')" in
-            amd64:x86_64|amd64:amd64|arm64:aarch64|arm64:arm64) ;;
-            *) echo 'Unexpected Docker daemon architecture' >&2; exit 1 ;;
-          esac
-          docker version
-          docker info --format '{{json .DriverStatus}}' | tee /tmp/docker-driver-status.json
-          grep -F 'io.containerd.snapshotter.v1' /tmp/docker-driver-status.json
-          docker buildx inspect | tee /tmp/docker-builder-info.txt
-          grep -E "^Driver:[[:space:]]+${{ inputs.publish && 'docker-container' || 'docker' }}[[:space:]]*$" /tmp/docker-builder-info.txt
+      - uses: docker/setup-buildx-action@v4
 
       - name: Log in to GHCR
         if: inputs.publish
@@ -106,17 +67,9 @@ jobs:
           provenance: false
           sbom: false
           tags: ${{ !inputs.publish && env.TEST_IMAGE || '' }}
-          outputs: ${{ inputs.publish && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.IMAGE) || 'type=docker' }}
+          load: ${{ !inputs.publish }}
+          outputs: ${{ inputs.publish && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.IMAGE) || '' }}
           labels: ${{ inputs.labels }}
-
-      - name: Pull exact build manifest
-        if: inputs.publish
-        env:
-          DIGEST: ${{ steps.build.outputs.digest }}
-        run: |
-          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
-          docker pull --platform "linux/$ARCH" "$IMAGE@$DIGEST"
-          docker tag "$IMAGE@$DIGEST" "$TEST_IMAGE"
 
       - name: Build Dev Container image
         id: dev
@@ -132,17 +85,23 @@ jobs:
           provenance: false
           sbom: false
           tags: ${{ !inputs.publish && env.DEV_TEST_IMAGE || '' }}
-          outputs: ${{ inputs.publish && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.IMAGE) || 'type=docker' }}
+          load: ${{ !inputs.publish }}
+          outputs: ${{ inputs.publish && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.IMAGE) || '' }}
           labels: ${{ inputs.dev_labels }}
 
-      - name: Pull exact Dev Container manifest
+      - name: Pull exact release manifests
         if: inputs.publish
         env:
-          DIGEST: ${{ steps.dev.outputs.digest }}
+          BUILD_DIGEST: ${{ steps.build.outputs.digest }}
+          DEV_DIGEST: ${{ steps.dev.outputs.digest }}
         run: |
-          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
-          docker pull --platform "linux/$ARCH" "$IMAGE@$DIGEST"
-          docker tag "$IMAGE@$DIGEST" "$DEV_TEST_IMAGE"
+          [[ "$BUILD_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          [[ "$DEV_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          test "$BUILD_DIGEST" != "$DEV_DIGEST"
+          docker pull --platform "linux/$ARCH" "$IMAGE@$BUILD_DIGEST"
+          docker tag "$IMAGE@$BUILD_DIGEST" "$TEST_IMAGE"
+          docker pull --platform "linux/$ARCH" "$IMAGE@$DEV_DIGEST"
+          docker tag "$IMAGE@$DEV_DIGEST" "$DEV_TEST_IMAGE"
 
       - name: Install Dev Container CLI
         run: npm install --global @devcontainers/cli@0.90.0
@@ -150,6 +109,10 @@ jobs:
       - name: Test both image variants
         id: smoke
         run: |
+          case "$ARCH:$(uname -m)" in
+            amd64:x86_64|arm64:aarch64) ;;
+            *) echo "Unexpected runner architecture" >&2; exit 1 ;;
+          esac
           for image in "$TEST_IMAGE" "$DEV_TEST_IMAGE"; do
             test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" = "linux/$ARCH"
             docker image inspect --format 'Image {{.Os}}/{{.Architecture}} size={{.Size}} bytes' "$image"
@@ -214,9 +177,6 @@ jobs:
           BUILD_DIGEST: ${{ steps.build.outputs.digest }}
           DEV_DIGEST: ${{ steps.dev.outputs.digest }}
         run: |
-          [[ "$BUILD_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
-          [[ "$DEV_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
-          test "$BUILD_DIGEST" != "$DEV_DIGEST"
           mkdir -p "$RUNNER_TEMP/image-digests"
           printf '%s\n' "$BUILD_DIGEST" > "$RUNNER_TEMP/image-digests/build"
           printf '%s\n' "$DEV_DIGEST" > "$RUNNER_TEMP/image-digests/dev"
