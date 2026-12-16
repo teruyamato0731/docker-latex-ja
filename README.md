@@ -9,6 +9,7 @@
   <a href="https://github.com/teruyamato0731/docker-latex-ja/releases"><img src="https://img.shields.io/github/v/release/teruyamato0731/docker-latex-ja" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/teruyamato0731/docker-latex-ja" alt="License"></a>
   <a href="https://github.com/users/teruyamato0731/packages/container/package/latex-ja"><img src="https://img.shields.io/badge/GHCR-latex--ja-2496ED?logo=docker&amp;logoColor=white" alt="GHCR: latex-ja"></a>
+  <a href="https://github.com/marketplace/actions/japanese-latex"><img src="https://img.shields.io/badge/Marketplace-Japanese%20LaTeX-2088FF?logo=githubactions&amp;logoColor=white" alt="GitHub Marketplace: Japanese LaTeX"></a>
 </p>
 
 <p align="center">
