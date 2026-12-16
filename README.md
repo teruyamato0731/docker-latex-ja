@@ -8,22 +8,17 @@
   <a href="https://github.com/teruyamato0731/docker-latex-ja/actions/workflows/ci.yml"><img src="https://github.com/teruyamato0731/docker-latex-ja/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://github.com/teruyamato0731/docker-latex-ja/releases"><img src="https://img.shields.io/github/v/release/teruyamato0731/docker-latex-ja" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/teruyamato0731/docker-latex-ja" alt="License"></a>
+  <a href="https://github.com/users/teruyamato0731/packages/container/package/latex-ja"><img src="https://img.shields.io/badge/GHCR-latex--ja-2496ED?logo=docker&amp;logoColor=white" alt="GHCR: latex-ja"></a>
+  <br>
+  <img src="https://img.shields.io/badge/Ubuntu-26.04-E95420?logo=ubuntu&amp;logoColor=white" alt="Ubuntu 26.04">
+  <img src="https://img.shields.io/badge/platform-amd64%20%7C%20arm64-0078D4" alt="Platforms: amd64 and arm64">
+  <img src="https://img.shields.io/badge/LaTeX-LuaLaTeX%20%7C%20upLaTeX-008080?logo=latex&amp;logoColor=white" alt="LuaLaTeX and upLaTeX">
 </p>
 
 <p align="center">
-  Build Japanese LaTeX documents with Docker and GitHub Actions,<br>
-  or edit them in VS Code Dev Containers.
-</p>
-
-<p align="center">
-  LuaLaTeX · upLaTeX · AMD64 · ARM64
-</p>
-
-<p align="center">
-  <a href="#quick-start">Quick start</a> ·
-  <a href="#documentation">Documentation</a> ·
-  <a href="https://github.com/users/teruyamato0731/packages/container/package/latex-ja">Container images</a> ·
-  <a href="https://github.com/teruyamato0731/docker-latex-ja/releases">Sample PDFs</a>
+  <a href="docs/build.md">Build guide</a> |
+  <a href="docs/action.md">GitHub Action</a> |
+  <a href="docs/devcontainer.md">Dev Container</a>
 </p>
 
 ## Features
